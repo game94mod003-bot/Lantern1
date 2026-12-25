@@ -14,7 +14,9 @@ import android.content.pm.PackageManager;
 import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.graphics.RadialGradient;
+import android.graphics.RectF;
 import android.graphics.Shader;
+import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.net.ConnectivityManager;
 import android.net.Network;
@@ -113,147 +115,173 @@ public class MainActivity extends Activity {
 
     private void buildUi() {
         Window w = getWindow();
-        w.setStatusBarColor(0xFF070B18);
-        w.setNavigationBarColor(0xFF070B18);
+        w.setStatusBarColor(0xFF09080D);
+        w.setNavigationBarColor(0xFF09080D);
         w.addFlags(WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS);
 
         ScrollView scroll = new ScrollView(this);
         scroll.setFillViewport(true);
-        scroll.setBackgroundColor(0xFF070B18);
+        scroll.setBackgroundColor(0xFF09080D);
+        scroll.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
         root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setPadding(dp(20), dp(18), dp(20), dp(28));
+        root.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
+        root.setPadding(dp(22), dp(18), dp(22), dp(32));
         scroll.addView(root);
         setContentView(scroll);
 
         LinearLayout top = new LinearLayout(this);
         top.setGravity(Gravity.CENTER_VERTICAL);
-        TextView logo = text("LixNet", 25, 0xFFEAF8FF, true);
-        top.addView(logo, new LinearLayout.LayoutParams(0, -2, 1));
-        TextView tag = text("AN ABULIX PROJECT", 10, 0xFF75DDF4, true);
-        top.addView(tag);
+        LinearLayout brand = new LinearLayout(this);
+        brand.setOrientation(LinearLayout.VERTICAL);
+        TextView logo = text("LixNet", 22, 0xFFF6F1E7, true);
+        logo.setLetterSpacing(0.03f);
+        brand.addView(logo);
+        TextView tag = text("پروژهٔ ابولیکس", 11, 0xFFE7B15A, false);
+        LinearLayout.LayoutParams tagLp = matchWrap();
+        tagLp.topMargin = dp(2);
+        brand.addView(tag, tagLp);
+        top.addView(brand, new LinearLayout.LayoutParams(0, -2, 1));
+        TextView mark = text("LX", 12, 0xFF1A1408, true);
+        mark.setGravity(Gravity.CENTER);
+        mark.setBackground(disc(0xFFE7B15A));
+        top.addView(mark, new LinearLayout.LayoutParams(dp(42), dp(42)));
         root.addView(top, matchWrap());
 
-        TextView greeting = text("وضعیت اینترنت گوشی", 20, 0xFFF4F8FF, true);
-        LinearLayout.LayoutParams greetLp = matchWrap(); greetLp.topMargin = dp(26);
+        TextView greeting = text("اینترنت، آرام و باز", 26, 0xFFF6F1E7, true);
+        LinearLayout.LayoutParams greetLp = matchWrap();
+        greetLp.topMargin = dp(26);
         root.addView(greeting, greetLp);
-        TextView sub = text("مصرف و کیفیت اتصال دستگاهت را ساده ببین.", 13, 0xFF8DA2BC, false);
-        root.addView(sub, matchWrap());
+        TextView sub = text("یک ضربه برای تونل Lantern. آمار کارت‌ها فقط همین نشست است.", 13, 0xFFA39C90, false);
+        sub.setLineSpacing(dp(3), 1f);
+        LinearLayout.LayoutParams subLp = matchWrap();
+        subLp.topMargin = dp(8);
+        root.addView(sub, subLp);
 
-        LinearLayout hero = card(0xFF101D32, 0xFF142D49);
-        LinearLayout.LayoutParams heroLp = matchWrap(); heroLp.topMargin = dp(22);
+        LinearLayout hero = card();
+        LinearLayout.LayoutParams heroLp = matchWrap();
+        heroLp.topMargin = dp(22);
         root.addView(hero, heroLp);
-        hero.setGravity(Gravity.CENTER);
-        hero.setPadding(dp(18), dp(22), dp(18), dp(20));
-        TextView heroTitle = text("پایش زنده شبکه", 16, 0xFFDCEFFF, true);
-        hero.addView(heroTitle, wrapCenter());
-        pulseView = new PulseView(this);
-        LinearLayout.LayoutParams pulseLp = new LinearLayout.LayoutParams(dp(154), dp(154));
-        pulseLp.topMargin = dp(12);
-        hero.addView(pulseView, pulseLp);
-        statusText = text("پایش متوقف است", 15, 0xFFFFD18A, true);
-        LinearLayout.LayoutParams statusLp = wrapCenter(); statusLp.topMargin = dp(8);
-        hero.addView(statusText, statusLp);
-        Button monitorButton = new Button(this);
-        monitorButton.setText("شروع پایش شبکه");
-        monitorButton.setTextColor(0xFF061523);
-        monitorButton.setTextSize(14);
-        monitorButton.setAllCaps(false);
-        monitorButton.setTypeface(null, 1);
-        monitorButton.setBackground(rounded(0xFF6CE3F4, 0xFF42BDE5, 28));
-        LinearLayout.LayoutParams btnLp = new LinearLayout.LayoutParams(-1, dp(52));
-        btnLp.topMargin = dp(18);
-        hero.addView(monitorButton, btnLp);
-        monitorButton.setOnClickListener(v -> toggleMonitoring(monitorButton));
+        hero.setGravity(Gravity.CENTER_HORIZONTAL);
+        hero.setPadding(dp(18), dp(20), dp(18), dp(18));
 
-        vpnStatus = text("VPN قطع است", 15, 0xFFFFD18A, true);
-        LinearLayout.LayoutParams vsLp = wrapCenter(); vsLp.topMargin = dp(14);
+        statusText = text("قطع", 12, 0xFFE7B15A, true);
+        statusText.setGravity(Gravity.CENTER);
+        statusText.setPadding(dp(14), dp(6), dp(14), dp(6));
+        statusText.setBackground(pill(0x22E7B15A));
+        hero.addView(statusText, wrapCenter());
+
+        pulseView = new PulseView(this);
+        pulseView.setOnClickListener(v -> toggleVpn());
+        LinearLayout.LayoutParams pulseLp = new LinearLayout.LayoutParams(dp(168), dp(168));
+        pulseLp.topMargin = dp(14);
+        pulseLp.gravity = Gravity.CENTER_HORIZONTAL;
+        hero.addView(pulseView, pulseLp);
+
+        vpnStatus = text("تونل بسته است", 16, 0xFFF6F1E7, true);
+        vpnStatus.setGravity(Gravity.CENTER);
+        LinearLayout.LayoutParams vsLp = matchWrap();
+        vsLp.topMargin = dp(4);
         hero.addView(vpnStatus, vsLp);
+
         connectButton = new Button(this);
-        connectButton.setText("اتصال VPN");
-        connectButton.setTextSize(18);
-        connectButton.setTextColor(0xFF061523);
-        connectButton.setBackground(rounded(0xFF6CE3F4, 0xFF42BDE5, 32));
-        LinearLayout.LayoutParams cLp = new LinearLayout.LayoutParams(-1, dp(64));
-        cLp.topMargin = dp(8);
+        stylePrimary(connectButton, true);
+        connectButton.setText("اتصال");
+        LinearLayout.LayoutParams cLp = new LinearLayout.LayoutParams(-1, dp(54));
+        cLp.topMargin = dp(16);
         hero.addView(connectButton, cLp);
         connectButton.setOnClickListener(v -> toggleVpn());
-        deviceText = text("", 12, 0xFF9CB3CA, false);
-        hero.addView(deviceText, wrapCenter());
+
+        deviceText = text("پایش کل گوشی خاموش است", 12, 0xFF8F887C, false);
+        deviceText.setGravity(Gravity.CENTER);
+        LinearLayout.LayoutParams dLp = matchWrap();
+        dLp.topMargin = dp(12);
+        hero.addView(deviceText, dLp);
 
         LinearLayout statsRow = new LinearLayout(this);
         statsRow.setOrientation(LinearLayout.HORIZONTAL);
-        LinearLayout.LayoutParams statsLp = matchWrap(); statsLp.topMargin = dp(16);
+        LinearLayout.LayoutParams statsLp = matchWrap();
+        statsLp.topMargin = dp(14);
         root.addView(statsRow, statsLp);
-        LinearLayout downloadCard = statCard("دانلود", "دریافت از اینترنت", 0xFF6CDBF4);
-        LinearLayout uploadCard = statCard("آپلود", "ارسال به اینترنت", 0xFFB29AFF);
         LinearLayout.LayoutParams half = new LinearLayout.LayoutParams(0, -2, 1);
-        half.rightMargin = dp(7); statsRow.addView(downloadCard, half);
+        half.setMarginEnd(dp(6));
+        statsRow.addView(statCard("دانلود", "دریافت از تونل"), half);
         LinearLayout.LayoutParams half2 = new LinearLayout.LayoutParams(0, -2, 1);
-        half2.leftMargin = dp(7); statsRow.addView(uploadCard, half2);
+        half2.setMarginStart(dp(6));
+        statsRow.addView(statCard("آپلود", "ارسال از تونل"), half2);
 
-        LinearLayout info = card(0xFF0D192B, 0xFF12213A);
-        LinearLayout.LayoutParams infoLp = matchWrap(); infoLp.topMargin = dp(16);
+        LinearLayout info = card();
+        LinearLayout.LayoutParams infoLp = matchWrap();
+        infoLp.topMargin = dp(14);
         root.addView(info, infoLp);
-        info.setPadding(dp(16), dp(14), dp(16), dp(14));
-        TextView infoTitle = text("وضعیت اتصال", 14, 0xFFEAF6FF, true);
-        info.addView(infoTitle, matchWrap());
-        networkText = text("در حال بررسی شبکه…", 13, 0xFF9FB5CB, false);
-        LinearLayout.LayoutParams nt = matchWrap(); nt.topMargin = dp(9);
+        info.setPadding(dp(16), dp(14), dp(16), dp(16));
+        info.addView(text("شبکهٔ دستگاه", 11, 0xFF8F887C, true), matchWrap());
+        networkText = text("در حال بررسی شبکه…", 16, 0xFFF6F1E7, false);
+        LinearLayout.LayoutParams nt = matchWrap();
+        nt.topMargin = dp(6);
         info.addView(networkText, nt);
 
-        TextView note = text("کارت‌های دانلود و آپلود فقط ترافیک تونل VPN در این نشست‌اند. خط «کل گوشی» جداست.", 11, 0xFF7389A4, false);
-        note.setLineSpacing(dp(2), 1.0f);
-        LinearLayout.LayoutParams noteLp = matchWrap(); noteLp.topMargin = dp(14);
+        Button monitorButton = quietButton("شروع پایش کل گوشی");
+        LinearLayout.LayoutParams monLp = new LinearLayout.LayoutParams(-1, dp(48));
+        monLp.topMargin = dp(14);
+        root.addView(monitorButton, monLp);
+        monitorButton.setOnClickListener(v -> toggleMonitoring(monitorButton));
+
+        TextView note = text("دانلود و آپلود فقط ترافیک تونل در این نشست‌اند. خط زیر حلقه، مصرف کل گوشی است.", 12, 0xFF8F887C, false);
+        note.setLineSpacing(dp(3), 1f);
+        LinearLayout.LayoutParams noteLp = matchWrap();
+        noteLp.topMargin = dp(14);
         root.addView(note, noteLp);
 
-        Button reset = new Button(this);
-        reset.setText("صفر کردن آمار");
-        root.addView(reset, matchWrap());
+        Button reset = quietButton("صفر کردن آمار پایش");
+        LinearLayout.LayoutParams resetLp = new LinearLayout.LayoutParams(-1, dp(46));
+        resetLp.topMargin = dp(10);
+        root.addView(reset, resetLp);
         reset.setOnClickListener(v -> new AlertDialog.Builder(this)
-                .setMessage("آمار ذخیره‌شده پاک شود؟")
-                .setPositiveButton("بله", (d, w) -> { traffic.reset(); save(); updateStats(); })
+                .setMessage("آمار ذخیره‌شدهٔ پایش پاک شود؟")
+                .setPositiveButton("بله", (d, which) -> { traffic.reset(); save(); updateStats(); })
                 .setNegativeButton("خیر", null).show());
 
-        Button channel = new Button(this);
-        channel.setText("کانال رسمی Abulix");
-        channel.setAllCaps(false); channel.setTextColor(0xFFE8F7FF); channel.setTextSize(13);
-        channel.setBackground(rounded(0xFF152A43, 0xFF1C4262, 24));
+        Button channel = quietButton("کانال ابولیکس");
+        channel.setTextColor(0xFFE7B15A);
         LinearLayout.LayoutParams chLp = new LinearLayout.LayoutParams(-1, dp(48));
-        chLp.topMargin = dp(18); root.addView(channel, chLp);
+        chLp.topMargin = dp(8);
+        root.addView(channel, chLp);
         channel.setOnClickListener(v -> openTelegram());
 
-        Button about = new Button(this);
-        about.setText("درباره و حریم خصوصی");
-        about.setAllCaps(false); about.setTextColor(0xFF8DA7C1); about.setTextSize(12);
-        about.setBackground(rounded(0x00000000, 0xFF30445B, 24));
+        Button about = quietButton("درباره و حریم خصوصی");
         LinearLayout.LayoutParams aboutLp = new LinearLayout.LayoutParams(-1, dp(44));
-        aboutLp.topMargin = dp(8); root.addView(about, aboutLp);
+        aboutLp.topMargin = dp(4);
+        root.addView(about, aboutLp);
         about.setOnClickListener(v -> showAbout());
     }
 
-    private LinearLayout statCard(String title, String subtitle, int accent) {
+    private LinearLayout statCard(String title, String subtitle) {
         LinearLayout c = new LinearLayout(this);
         c.setOrientation(LinearLayout.VERTICAL);
-        c.setPadding(dp(14), dp(14), dp(14), dp(14));
-        c.setBackground(rounded(0xFF101D30, 0xFF1B304A, 20));
+        c.setPadding(dp(14), dp(14), dp(14), dp(16));
+        c.setBackground(rounded(0xFF14131C, 0xFF1A1824, 18));
         LinearLayout head = new LinearLayout(this);
         head.setGravity(Gravity.CENTER_VERTICAL);
-        TextView t = text(title, 14, accent, true);
-        head.addView(t, new LinearLayout.LayoutParams(0, -2, 1));
-        TextView help = text("?", 14, 0xFFE8F5FF, true);
+        head.addView(text(title, 13, 0xFFE7B15A, true), new LinearLayout.LayoutParams(0, -2, 1));
+        TextView help = text("؟", 12, 0xFFF6F1E7, true);
         help.setGravity(Gravity.CENTER);
-        help.setBackground(rounded(0xFF233B55, 0xFF35536F, 30));
-        LinearLayout.LayoutParams helpLp = new LinearLayout.LayoutParams(dp(26), dp(26));
-        head.addView(help, helpLp);
+        help.setBackground(disc(0xFF2A261C));
+        head.addView(help, new LinearLayout.LayoutParams(dp(26), dp(26)));
         help.setOnClickListener(v -> showTrafficExplanation(title));
         c.addView(head, matchWrap());
-        TextView small = text(subtitle, 10, 0xFF7F96AF, false);
-        LinearLayout.LayoutParams sl = matchWrap(); sl.topMargin = dp(8); c.addView(small, sl);
-        TextView value = text("۰ بایت", 18, 0xFFF1F8FF, true);
-        LinearLayout.LayoutParams vl = matchWrap(); vl.topMargin = dp(10); c.addView(value, vl);
-        TextView speed = text("۰ بایت بر ثانیه", 10, 0xFF9CB3CA, false);
-        LinearLayout.LayoutParams spl = matchWrap(); spl.topMargin = dp(5); c.addView(speed, spl);
+        TextView small = text(subtitle, 11, 0xFF8F887C, false);
+        LinearLayout.LayoutParams sl = matchWrap();
+        sl.topMargin = dp(8);
+        c.addView(small, sl);
+        TextView value = text("۰ بایت", 20, 0xFFF6F1E7, true);
+        LinearLayout.LayoutParams vl = matchWrap();
+        vl.topMargin = dp(12);
+        c.addView(value, vl);
+        TextView speed = text("۰ بایت بر ثانیه", 11, 0xFFA39C90, false);
+        LinearLayout.LayoutParams spl = matchWrap();
+        spl.topMargin = dp(4);
+        c.addView(speed, spl);
         if (title.equals("دانلود")) { downloadValue = value; downloadSpeed = speed; }
         else { uploadValue = value; uploadSpeed = speed; }
         return c;
@@ -275,9 +303,9 @@ public class MainActivity extends Activity {
             handler.postDelayed(sampleTask, 1000);
         }
         boolean on = traffic.running();
-        button.setText(on ? "توقف پایش" : "شروع پایش شبکه");
-        statusText.setText(on ? "پایش فعال است" : "پایش متوقف است");
-        statusText.setTextColor(on ? 0xFF7BE8BD : 0xFFFFD18A);
+        button.setText(on ? "توقف پایش کل گوشی" : "شروع پایش کل گوشی");
+        button.setTextColor(on ? 0xFF1A1408 : 0xFFF6F1E7);
+        button.setBackground(on ? rounded(0xFFE7B15A, 0xFFC9923A, 16) : rounded(0xFF14131C, 0xFF1C1A24, 16));
         updateStats();
     }
 
@@ -292,7 +320,12 @@ public class MainActivity extends Activity {
 
     private void updateStats() {
         if (deviceText == null) return;
-        deviceText.setText("کل گوشی (پایش): ↓ " + TrafficFormatter.bytes(traffic.rx()) + "  ↑ " + TrafficFormatter.bytes(traffic.tx()));
+        if (!traffic.running() && traffic.rx() == 0L && traffic.tx() == 0L) {
+            deviceText.setText("پایش کل گوشی خاموش است");
+            return;
+        }
+        String prefix = traffic.running() ? "کل گوشی  " : "کل گوشی، متوقف  ";
+        deviceText.setText(prefix + "↓ " + TrafficFormatter.bytes(traffic.rx()) + "    ↑ " + TrafficFormatter.bytes(traffic.tx()));
     }
 
     private void toggleVpn() {
@@ -319,15 +352,22 @@ public class MainActivity extends Activity {
 
     private void renderVpn() {
         int st = VpnState.state;
-        vpnStatus.setText(st == VpnState.CONNECTED ? "متصل ✓" : st == VpnState.CONNECTING ? "در حال اتصال و آزمایش…"
-                : st == VpnState.STOPPING ? "در حال قطع…" : VpnState.error.isEmpty() ? "VPN قطع است" : VpnState.error);
-        vpnStatus.setTextColor(st == VpnState.CONNECTED ? 0xFF7BE8BD : 0xFFFFD18A);
-        connectButton.setText(st == VpnState.OFF ? "اتصال VPN" : "قطع اتصال");
+        boolean connected = st == VpnState.CONNECTED;
+        vpnStatus.setText(connected ? "تونل برقرار است"
+                : st == VpnState.CONNECTING ? "در حال ساخت تونل…"
+                : st == VpnState.STOPPING ? "در حال بستن تونل…"
+                : VpnState.error.isEmpty() ? "تونل بسته است" : VpnState.error);
+        vpnStatus.setTextColor(connected ? 0xFFB7CDB4 : 0xFFF6F1E7);
+        statusText.setText(connected ? "متصل" : st == VpnState.CONNECTING ? "اتصال" : st == VpnState.STOPPING ? "قطع" : "قطع");
+        statusText.setTextColor(connected ? 0xFFB7CDB4 : 0xFFE7B15A);
+        statusText.setBackground(pill(connected ? 0x223F6B45 : 0x22E7B15A));
+        connectButton.setText(st == VpnState.OFF ? "اتصال" : "قطع اتصال");
+        stylePrimary(connectButton, st == VpnState.OFF);
         downloadValue.setText(TrafficFormatter.bytes(VpnState.rx));
         uploadValue.setText(TrafficFormatter.bytes(VpnState.tx));
-        downloadSpeed.setText("سرعت دریافت: " + TrafficFormatter.speed(VpnState.rxSpeed));
-        uploadSpeed.setText("سرعت ارسال: " + TrafficFormatter.speed(VpnState.txSpeed));
-        pulseView.setActive((st != VpnState.OFF || traffic.running()) && ValueAnimator.areAnimatorsEnabled());
+        downloadSpeed.setText(TrafficFormatter.speed(VpnState.rxSpeed));
+        uploadSpeed.setText(TrafficFormatter.speed(VpnState.txSpeed));
+        pulseView.setMode(st);
     }
 
     private void updateNetworkInfo() {
@@ -461,57 +501,151 @@ public class MainActivity extends Activity {
         new AlertDialog.Builder(this).setTitle(title).setMessage(message).setPositiveButton("متوجه شدم", (d, w) -> d.dismiss()).show();
     }
 
-    private LinearLayout card(int c1, int c2) {
-        LinearLayout l = new LinearLayout(this); l.setOrientation(LinearLayout.VERTICAL);
-        l.setBackground(gradient(c1, c2, 24)); return l;
+    private LinearLayout card() {
+        LinearLayout l = new LinearLayout(this);
+        l.setOrientation(LinearLayout.VERTICAL);
+        l.setBackground(rounded(0xFF14131C, 0xFF17151F, 22));
+        return l;
     }
-    private GradientDrawable rounded(int c1, int c2, int radius) { return gradient(c1, c2, radius); }
-    private GradientDrawable gradient(int c1, int c2, int radius) {
+
+    private void stylePrimary(Button b, boolean connect) {
+        b.setAllCaps(false);
+        b.setTextSize(16);
+        b.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
+        b.setMinHeight(0);
+        b.setMinimumHeight(0);
+        b.setPadding(0, 0, 0, 0);
+        b.setStateListAnimator(null);
+        b.setElevation(0);
+        if (connect) {
+            b.setTextColor(0xFF1A1408);
+            b.setBackground(rounded(0xFFF3D7A1, 0xFFC9923A, 27));
+        } else {
+            b.setTextColor(0xFFF6F1E7);
+            b.setBackground(rounded(0xFF241F18, 0xFF3A3124, 27));
+        }
+    }
+
+    private Button quietButton(String label) {
+        Button b = new Button(this);
+        b.setAllCaps(false);
+        b.setText(label);
+        b.setTextSize(14);
+        b.setTextColor(0xFFF6F1E7);
+        b.setTypeface(Typeface.create("sans-serif", Typeface.NORMAL));
+        b.setBackground(rounded(0xFF14131C, 0xFF1C1A24, 16));
+        b.setMinHeight(0);
+        b.setMinimumHeight(0);
+        b.setPadding(0, 0, 0, 0);
+        b.setStateListAnimator(null);
+        b.setElevation(0);
+        return b;
+    }
+
+    private GradientDrawable pill(int color) {
+        GradientDrawable d = new GradientDrawable();
+        d.setColor(color);
+        d.setCornerRadius(dp(999));
+        return d;
+    }
+
+    private GradientDrawable disc(int color) {
+        GradientDrawable d = new GradientDrawable();
+        d.setShape(GradientDrawable.OVAL);
+        d.setColor(color);
+        return d;
+    }
+
+    private GradientDrawable rounded(int c1, int c2, int radius) {
         GradientDrawable d = new GradientDrawable(GradientDrawable.Orientation.TL_BR, new int[]{c1, c2});
-        d.setCornerRadius(dp(radius)); d.setStroke(dp(1), 0x263C6685); return d;
+        d.setCornerRadius(dp(radius));
+        d.setStroke(Math.max(1, dp(1)), 0x18F6F1E7);
+        return d;
     }
+
     private TextView text(String value, int size, int color, boolean bold) {
-        TextView t = new TextView(this); t.setText(value); t.setTextSize(size); t.setTextColor(color);
-        t.setGravity(Gravity.CENTER_VERTICAL); if (bold) t.setTypeface(null, 1); t.setTextDirection(View.TEXT_DIRECTION_FIRST_STRONG_RTL);
+        TextView t = new TextView(this);
+        t.setText(value);
+        t.setTextSize(size);
+        t.setTextColor(color);
+        t.setGravity(Gravity.CENTER_VERTICAL);
+        t.setTypeface(Typeface.create("sans-serif", bold ? Typeface.BOLD : Typeface.NORMAL));
+        t.setTextDirection(View.TEXT_DIRECTION_FIRST_STRONG_RTL);
         return t;
     }
+
     private LinearLayout.LayoutParams matchWrap() { return new LinearLayout.LayoutParams(-1, -2); }
-    private LinearLayout.LayoutParams wrapCenter() { LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-2, -2); p.gravity = Gravity.CENTER; return p; }
-    private int dp(float v) { return (int)(v * getResources().getDisplayMetrics().density + 0.5f); }
+
+    private LinearLayout.LayoutParams wrapCenter() {
+        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-2, -2);
+        p.gravity = Gravity.CENTER;
+        return p;
+    }
+
+    private int dp(float v) { return (int) (v * getResources().getDisplayMetrics().density + 0.5f); }
 
     private final class PulseView extends View {
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private boolean active = false;
+        private final RectF arc = new RectF();
+        private int mode = VpnState.OFF;
         private float phase = 0f;
         private final Runnable animate = new Runnable() {
             @Override public void run() {
-                if (!active) return;
-                phase += 0.035f; if (phase > 1f) phase = 0f;
-                invalidate(); postDelayed(this, 40);
+                if (mode == VpnState.OFF) return;
+                phase += 0.02f;
+                if (phase > 1f) phase -= 1f;
+                invalidate();
+                postDelayed(this, 32);
             }
         };
-        PulseView(Context context) { super(context); setLayerType(View.LAYER_TYPE_SOFTWARE, null); }
-        void setActive(boolean on) { active = on; removeCallbacks(animate); if (on) post(animate); invalidate(); }
+
+        PulseView(Context context) {
+            super(context);
+            setClickable(true);
+        }
+
+        void setMode(int next) {
+            mode = next;
+            removeCallbacks(animate);
+            if (mode != VpnState.OFF && ValueAnimator.areAnimatorsEnabled()) post(animate);
+            invalidate();
+        }
+
         @Override protected void onDraw(Canvas canvas) {
-            super.onDraw(canvas);
-            float cx = getWidth()/2f, cy = getHeight()/2f;
-            float base = Math.min(getWidth(), getHeight()) * 0.39f;
-            paint.setShader(new RadialGradient(cx, cy, base*1.55f, new int[]{0x6643C7EA,0x0038A9DB}, null, Shader.TileMode.CLAMP));
-            canvas.drawCircle(cx, cy, base*1.55f, paint); paint.setShader(null);
-            for (int i=0;i<3;i++) {
-                float k = active ? ((phase + i/3f)%1f) : 0.15f + i*0.12f;
-                float r = base * (0.82f + k*0.65f);
-                paint.setStyle(Paint.Style.STROKE); paint.setStrokeWidth(dp(1.5f));
-                int alpha = active ? (int)(80 * (1f - k)) : 42;
-                paint.setColor((alpha << 24) | 0x003BDCF1);
-                canvas.drawCircle(cx, cy, r, paint);
-            }
+            float cx = getWidth() / 2f;
+            float cy = getHeight() / 2f;
+            float base = Math.min(getWidth(), getHeight()) * 0.36f;
+            boolean live = mode != VpnState.OFF;
+            int gold = live && mode == VpnState.CONNECTED ? 0xFFB7CDB4 : 0xFFE7B15A;
+
+            paint.setShader(new RadialGradient(cx, cy, base * 1.7f,
+                    new int[]{live ? 0x33E7B15A : 0x18E7B15A, 0x0009080D}, null, Shader.TileMode.CLAMP));
             paint.setStyle(Paint.Style.FILL);
-            paint.setShader(new RadialGradient(cx, cy, base, new int[]{0xFF48D9F0,0xFF197AB0,0xFF102B4C}, null, Shader.TileMode.CLAMP));
-            canvas.drawCircle(cx, cy, base*0.78f, paint); paint.setShader(null);
-            paint.setColor(0xFFEFFFFF); paint.setTextAlign(Paint.Align.CENTER); paint.setTypeface(android.graphics.Typeface.create("sans-serif-medium", 1));
-            paint.setTextSize(dp(14));
-            canvas.drawText(active ? "فعال" : "LIXNET", cx, cy + dp(5), paint);
+            canvas.drawCircle(cx, cy, base * 1.7f, paint);
+            paint.setShader(null);
+
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setStrokeWidth(dp(1.2f));
+            for (int i = 0; i < 2; i++) {
+                float k = live ? (phase + i * 0.5f) % 1f : 0.25f + i * 0.2f;
+                paint.setColor(((live ? (int) (90 * (1f - k)) : 36) << 24) | (gold & 0x00FFFFFF));
+                canvas.drawCircle(cx, cy, base * (0.95f + k * 0.55f), paint);
+            }
+
+            paint.setStyle(Paint.Style.FILL);
+            paint.setShader(new RadialGradient(cx, cy - base * 0.2f, base,
+                    new int[]{0xFF2A241C, 0xFF12100F}, null, Shader.TileMode.CLAMP));
+            canvas.drawCircle(cx, cy, base * 0.86f, paint);
+            paint.setShader(null);
+
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setStrokeCap(Paint.Cap.ROUND);
+            paint.setStrokeWidth(dp(2.4f));
+            paint.setColor(gold);
+            float r = base * 0.34f;
+            arc.set(cx - r, cy - r + dp(2), cx + r, cy + r + dp(2));
+            canvas.drawArc(arc, 135, 270, false, paint);
+            canvas.drawLine(cx, cy - r - dp(1), cx, cy - dp(2), paint);
         }
     }
 }

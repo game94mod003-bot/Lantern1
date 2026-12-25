@@ -48,9 +48,38 @@ jobs:
           cd upstream
           make install-android-sdk
           make install-gomobile
-          export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/28.2.13676358"
+          export ANDROID_NDK_HOME="${ANDROID_NDK_HOME:-${ANDROID_HOME}/ndk/28.2.13676358}"
           make build-android
-          cp android/app/libs/liblantern.aar ../app/libs/
+
+          # Git does not store the empty app/libs directory. Copying into a
+          # missing path that ends with "/" fails with:
+          #   cp: cannot create regular file '../app/libs/': Not a directory
+          DEST="${GITHUB_WORKSPACE}/app/libs"
+          mkdir -p "$DEST"
+          AAR=""
+          for candidate in android/app/libs/liblantern.aar bin/android/liblantern.aar; do
+            if [ -f "$candidate" ]; then
+              AAR="$candidate"
+              break
+            fi
+          done
+          if [ -z "$AAR" ]; then
+            echo "liblantern.aar was not produced. Nearby artifacts:" >&2
+            find . -name '*.aar' | head -50 >&2
+            exit 1
+          fi
+          cp -f "$AAR" "$DEST/liblantern.aar"
+          test -s "$DEST/liblantern.aar"
+          ls -lh "$DEST/liblantern.aar"
+
+          SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
+          if [ -n "$SDK" ]; then
+            echo "ANDROID_HOME=$SDK" >> "$GITHUB_ENV"
+            echo "ANDROID_SDK_ROOT=$SDK" >> "$GITHUB_ENV"
+          fi
+          if [ -n "${ANDROID_NDK_HOME:-}" ]; then
+            echo "ANDROID_NDK_HOME=$ANDROID_NDK_HOME" >> "$GITHUB_ENV"
+          fi
 
       - name: Configure optional release signing
         env:
@@ -82,7 +111,24 @@ jobs:
           fi
 
       - name: Run unit tests and assemble APKs
-        run: gradle --no-daemon clean testDebugUnitTest assembleDebug assembleRelease
+        run: |
+          set -euo pipefail
+          SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
+          if [ -z "$SDK" ]; then
+            echo "ANDROID_HOME is not set; Gradle cannot locate the Android SDK." >&2
+            exit 1
+          fi
+          SM=""
+          for c in "$SDK/cmdline-tools/latest/bin/sdkmanager" "$SDK/cmdline-tools/bin/sdkmanager"; do
+            if [ -x "$c" ]; then SM="$c"; break; fi
+          done
+          if [ -n "$SM" ] && [ ! -d "$SDK/platforms/android-36" ]; then
+            yes | "$SM" --licenses >/dev/null || true
+            "$SM" "platforms;android-36" "build-tools;35.0.0"
+          fi
+          printf 'sdk.dir=%s\n' "$SDK" > local.properties
+          test -s app/libs/liblantern.aar
+          gradle --no-daemon clean testDebugUnitTest assembleDebug assembleRelease
 
       - name: Verify APK outputs
         run: |
