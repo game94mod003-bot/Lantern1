@@ -6,10 +6,10 @@ if ! command -v java >/dev/null 2>&1; then
   exit 1
 fi
 if ! command -v gradle >/dev/null 2>&1; then
-  echo "Gradle 8.7 is required. Install Gradle or use GitHub Actions." >&2
+  echo "Gradle 8.7+ is required. Install Gradle or use GitHub Actions." >&2
   exit 1
 fi
 
 java -version
 gradle --version
-gradle --no-daemon clean testDebugUnitTest assembleDebug assembleRelease
+gradle --no-daemon testArm64DebugUnitTest assembleRelease

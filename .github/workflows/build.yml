@@ -128,22 +128,29 @@ jobs:
           fi
           printf 'sdk.dir=%s\n' "$SDK" > local.properties
           test -s app/libs/liblantern.aar
-          gradle --no-daemon clean testDebugUnitTest assembleDebug assembleRelease
+          gradle --no-daemon testArm64DebugUnitTest assembleRelease
 
       - name: Verify APK outputs
         run: |
           set -euo pipefail
           mkdir -p dist
-          DEBUG_APK=$(find app/build/outputs/apk/debug -name '*.apk' -print -quit)
-          RELEASE_APK=$(find app/build/outputs/apk/release -name '*.apk' -print -quit)
-          test -n "$DEBUG_APK"
-          test -n "$RELEASE_APK"
-          cp "$DEBUG_APK" dist/LixNet-universal-debug.apk
-          cp "$RELEASE_APK" dist/LixNet-universal-release.apk
+          find app/build/outputs/apk -name '*.apk' -print
+          copied=0
+          while IFS= read -r apk; do
+            base=$(basename "$apk")
+            case "$base" in
+              *arm64*release*) name="LixNet-arm64-release.apk" ;;
+              *armv7*release*) name="LixNet-armv7-release.apk" ;;
+              *) name="LixNet-${base#app-}" ;;
+            esac
+            cp -f "$apk" "dist/$name"
+            copied=$((copied + 1))
+          done < <(find app/build/outputs/apk -path '*/release/*.apk' | sort)
+          test "$copied" -ge 2
           sha256sum dist/*.apk > dist/SHA256SUMS.txt
           echo "APK files:"; ls -lh dist
           if command -v aapt >/dev/null 2>&1; then
-            aapt dump badging dist/LixNet-universal-debug.apk | grep -E "package:|sdkVersion:|targetSdkVersion:"
+            aapt dump badging dist/LixNet-arm64-release.apk | grep -E "package:|sdkVersion:|targetSdkVersion:|native-code"
           fi
 
       - name: Upload APK artifacts
@@ -172,6 +179,7 @@ jobs:
         with:
           name: LixNet ${{ github.ref_name }}
           files: |
-            dist/LixNet-universal-release.apk
+            dist/LixNet-arm64-release.apk
+            dist/LixNet-armv7-release.apk
             dist/SHA256SUMS.txt
           generate_release_notes: true

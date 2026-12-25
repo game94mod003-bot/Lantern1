@@ -18,10 +18,22 @@ android {
         applicationId 'com.abulix.lixnet'
         minSdk 29
         targetSdk 35
-        versionCode runNumber
-        versionName "1.0.${runNumber}"
-        ndk { abiFilters 'arm64-v8a', 'armeabi-v7a' }
+        versionName "2.1.0"
         testInstrumentationRunner 'androidx.test.runner.AndroidJUnitRunner'
+    }
+
+    flavorDimensions = ["abi"]
+    productFlavors {
+        arm64 {
+            dimension "abi"
+            ndk { abiFilters "arm64-v8a" }
+            versionCode 210000 + runNumber * 10 + 2
+        }
+        armv7 {
+            dimension "abi"
+            ndk { abiFilters "armeabi-v7a" }
+            versionCode 210000 + runNumber * 10 + 1
+        }
     }
 
     buildFeatures {
@@ -32,6 +44,14 @@ android {
         sourceCompatibility JavaVersion.VERSION_17
         targetCompatibility JavaVersion.VERSION_17
         encoding 'UTF-8'
+    }
+
+    packaging {
+        jniLibs {
+            // Compress libgojni.so inside the APK. Download size drops a lot;
+            // ABI flavors already keep each APK to a single architecture.
+            useLegacyPackaging = true
+        }
     }
 
     signingConfigs {
@@ -53,8 +73,7 @@ android {
         release {
             minifyEnabled false
             shrinkResources false
-            // A release without user-provided signing secrets is deliberately
-            // signed with the Android debug key and must be treated as a preview.
+            ndk { debugSymbolLevel 'NONE' }
             if (hasReleaseKey) {
                 signingConfig signingConfigs.release
             } else {

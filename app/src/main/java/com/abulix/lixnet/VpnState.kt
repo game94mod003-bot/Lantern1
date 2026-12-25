@@ -8,6 +8,7 @@ object VpnState {
     const val STOPPING = 3
     @Volatile @JvmField var state = OFF
     @Volatile @JvmField var error = ""
+    @Volatile @JvmField var server = ""
     @Volatile @JvmField var rx = 0L
     @Volatile @JvmField var tx = 0L
     @Volatile @JvmField var rxSpeed = 0L

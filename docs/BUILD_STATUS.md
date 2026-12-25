@@ -1,10 +1,6 @@
-# Build status at packaging time
+# Build status
 
-- Source tree and required-file checks: passed.
-- Android manifest and resource XML parsing: passed.
-- Traffic formatter standalone Java compile and smoke tests: passed.
-- MainActivity Java syntax parsing: no syntax diagnostics were reported; full compilation was not possible because this environment has no Android SDK or `android.jar`.
-- Gradle build / APK generation: not run because Gradle and the Android SDK are not installed in the current container.
-- Android device / emulator tests: not run.
-
-The GitHub Actions workflow is configured to perform the actual Android build on an Ubuntu runner with JDK 17 and Gradle 8.7. Do not treat the APK as tested until that workflow completes successfully.
+- Source tree checks: see `scripts/verify_project.py`.
+- Full Gradle APK build is done by GitHub Actions (JDK 17, the pinned Lantern engine, then `assembleRelease`).
+- This packaging environment does not include the Android SDK, so the APK itself is not produced here.
+- Install `LixNet-arm64-release.apk` from the Actions artifact on a normal phone.

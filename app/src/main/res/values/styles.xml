@@ -1,18 +1,20 @@
 <resources>
     <style name="AppTheme" parent="android:style/Theme.Material.NoActionBar">
-        <item name="android:fontFamily">sans-serif</item>
+        <item name="android:fontFamily">@font/vazirmatn</item>
         <item name="android:windowLightStatusBar">false</item>
-        <item name="android:statusBarColor">#09080D</item>
-        <item name="android:navigationBarColor">#09080D</item>
+        <item name="android:statusBarColor">#07060C</item>
+        <item name="android:navigationBarColor">#120E12</item>
         <item name="android:windowLightNavigationBar">false</item>
-        <item name="android:colorAccent">#E7B15A</item>
-        <item name="android:windowBackground">#09080D</item>
+        <item name="android:colorAccent">#E8B15A</item>
+        <item name="android:windowBackground">#07060C</item>
         <item name="android:windowNoTitle">true</item>
         <item name="android:alertDialogTheme">@style/LixDialog</item>
     </style>
     <style name="LixDialog" parent="android:style/Theme.Material.Dialog.Alert">
-        <item name="android:colorAccent">#E7B15A</item>
-        <item name="android:windowBackground">#14131C</item>
-        <item name="android:textColorPrimary">#F6F1E7</item>
+        <item name="android:fontFamily">@font/vazirmatn</item>
+        <item name="android:colorAccent">#E8B15A</item>
+        <item name="android:windowBackground">#16141E</item>
+        <item name="android:textColorPrimary">#F7F1E8</item>
+        <item name="android:textColorAlertDialogListItem">#F7F1E8</item>
     </style>
 </resources>
