@@ -1,0 +1,71 @@
+plugins {
+    id 'com.android.application'
+}
+
+def runNumber = (System.getenv('GITHUB_RUN_NUMBER') ?: '1').toInteger()
+def keystorePath = System.getenv('KEYSTORE_PATH')
+def keystorePassword = System.getenv('KEYSTORE_PASSWORD')
+def keyAliasValue = System.getenv('KEY_ALIAS')
+def keyPasswordValue = System.getenv('KEY_PASSWORD')
+def hasReleaseKey = keystorePath && keystorePassword && keyAliasValue && keyPasswordValue && file(keystorePath).exists()
+
+android {
+    namespace 'com.abulix.lixnet'
+    compileSdk 35
+
+    defaultConfig {
+        applicationId 'com.abulix.lixnet'
+        minSdk 29
+        targetSdk 35
+        versionCode runNumber
+        versionName "1.0.${runNumber}"
+        testInstrumentationRunner 'androidx.test.runner.AndroidJUnitRunner'
+    }
+
+    buildFeatures {
+        buildConfig true
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+        encoding 'UTF-8'
+    }
+
+    signingConfigs {
+        if (hasReleaseKey) {
+            release {
+                storeFile file(keystorePath)
+                storePassword keystorePassword
+                keyAlias keyAliasValue
+                keyPassword keyPasswordValue
+            }
+        }
+    }
+
+    buildTypes {
+        debug {
+            applicationIdSuffix '.debug'
+            versionNameSuffix '-debug'
+        }
+        release {
+            minifyEnabled false
+            shrinkResources false
+            // A release without user-provided signing secrets is deliberately
+            // signed with the Android debug key and must be treated as a preview.
+            if (hasReleaseKey) {
+                signingConfig signingConfigs.release
+            } else {
+                signingConfig signingConfigs.debug
+            }
+        }
+    }
+
+    testOptions {
+        unitTests.returnDefaultValues = true
+    }
+}
+
+dependencies {
+    testImplementation 'junit:junit:4.13.2'
+}
