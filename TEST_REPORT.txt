@@ -1,14 +1,2 @@
-LixNet source validation report
-===============================
-Source checks: PASS
-Manifest XML: PASS
-Other resource XML: PASS
-TrafficFormatter javac compile: PASS
-TrafficFormatter smoke tests: PASS
-Java parser: no syntax diagnostics; Android symbols unresolved in this environment
-Gradle build: NOT RUN (Gradle not installed)
-Android SDK compile: NOT RUN (Android SDK/android.jar not installed)
-APK installation/device tests: NOT RUN
-
-Scope note:
-This package is a Persian network monitoring dashboard. It does not contain a VPN tunnel, proxy, VpnService, or Lantern core. TrafficStats figures are device-wide totals while monitoring is enabled, not per-app or VPN-only counters.
+Gradle build, APK, device and connection tests: NOT RUN yet.
+XML and workflow YAML parse: PASS

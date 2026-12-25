@@ -1,6 +1,7 @@
 package com.abulix.lixnet;
 
 import android.Manifest;
+import android.animation.ValueAnimator;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.app.Notification;
@@ -19,11 +20,13 @@ import android.net.ConnectivityManager;
 import android.net.Network;
 import android.net.NetworkCapabilities;
 import android.net.TrafficStats;
+import android.net.VpnService;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.SystemClock;
 import android.view.Gravity;
 import android.view.View;
 import android.view.Window;
@@ -36,10 +39,7 @@ import android.widget.Toast;
 
 import java.util.Locale;
 
-/**
- * LixNet Network Dashboard.
- * This app monitors device-wide traffic counters; it does not create a VPN tunnel.
- */
+/** Main screen: VPN control plus the device network monitor. */
 public class MainActivity extends Activity {
     private static final String PREFS = "lixnet_preferences";
     private static final String CHANNEL_ID = "lixnet_network_status";
@@ -52,18 +52,14 @@ public class MainActivity extends Activity {
     private ConnectivityManager connectivityManager;
     private ConnectivityManager.NetworkCallback networkCallback;
     private boolean callbackRegistered = false;
-    private boolean monitoring = false;
-    private long baseRx = -1;
-    private long baseTx = -1;
-    private long lastRx = -1;
-    private long lastTx = -1;
-    private long totalRx = 0;
-    private long totalTx = 0;
-    private long monitorStartTotalRx = 0;
-    private long monitorStartTotalTx = 0;
-    private long rxSpeed = 0;
-    private long txSpeed = 0;
-    private long lastSampleTime = 0;
+    private TrafficMonitor traffic;
+    private static final int REQUEST_VPN = 1900;
+    private Button connectButton;
+    private TextView vpnStatus;
+    private TextView deviceText;
+    private final Runnable vpnTask = new Runnable() {
+        @Override public void run() { renderVpn(); handler.postDelayed(this, 1000); }
+    };
 
     private TextView statusText;
     private TextView networkText;
@@ -76,8 +72,8 @@ public class MainActivity extends Activity {
 
     private final Runnable sampleTask = new Runnable() {
         @Override public void run() {
-            if (!monitoring) return;
-            sampleTraffic();
+            if (!traffic.running()) return;
+            sample();
             updateStats();
             handler.postDelayed(this, 1000);
         }
@@ -87,8 +83,7 @@ public class MainActivity extends Activity {
         super.onCreate(savedInstanceState);
         prefs = getSharedPreferences(PREFS, MODE_PRIVATE);
         connectivityManager = (ConnectivityManager) getSystemService(CONNECTIVITY_SERVICE);
-        totalRx = prefs.getLong("monitored_rx", 0L);
-        totalTx = prefs.getLong("monitored_tx", 0L);
+        traffic = new TrafficMonitor(prefs.getLong("monitored_rx", 0L), prefs.getLong("monitored_tx", 0L));
         createNotificationChannel();
         buildUi();
         processLaunchPrompts();
@@ -99,11 +94,13 @@ public class MainActivity extends Activity {
     @Override protected void onStart() {
         super.onStart();
         registerNetworkCallback();
-        if (monitoring) handler.post(sampleTask);
+        handler.post(vpnTask);
+        if (traffic.running()) handler.post(sampleTask);
     }
 
     @Override protected void onStop() {
         handler.removeCallbacks(sampleTask);
+        handler.removeCallbacks(vpnTask);
         unregisterNetworkCallback();
         super.onStop();
     }
@@ -169,6 +166,21 @@ public class MainActivity extends Activity {
         hero.addView(monitorButton, btnLp);
         monitorButton.setOnClickListener(v -> toggleMonitoring(monitorButton));
 
+        vpnStatus = text("VPN قطع است", 15, 0xFFFFD18A, true);
+        LinearLayout.LayoutParams vsLp = wrapCenter(); vsLp.topMargin = dp(14);
+        hero.addView(vpnStatus, vsLp);
+        connectButton = new Button(this);
+        connectButton.setText("اتصال VPN");
+        connectButton.setTextSize(18);
+        connectButton.setTextColor(0xFF061523);
+        connectButton.setBackground(rounded(0xFF6CE3F4, 0xFF42BDE5, 32));
+        LinearLayout.LayoutParams cLp = new LinearLayout.LayoutParams(-1, dp(64));
+        cLp.topMargin = dp(8);
+        hero.addView(connectButton, cLp);
+        connectButton.setOnClickListener(v -> toggleVpn());
+        deviceText = text("", 12, 0xFF9CB3CA, false);
+        hero.addView(deviceText, wrapCenter());
+
         LinearLayout statsRow = new LinearLayout(this);
         statsRow.setOrientation(LinearLayout.HORIZONTAL);
         LinearLayout.LayoutParams statsLp = matchWrap(); statsLp.topMargin = dp(16);
@@ -190,10 +202,18 @@ public class MainActivity extends Activity {
         LinearLayout.LayoutParams nt = matchWrap(); nt.topMargin = dp(9);
         info.addView(networkText, nt);
 
-        TextView note = text("این آمار، مصرف کل اینترنت دستگاه را فقط در زمان فعال بودن پایش محاسبه می‌کند؛ آمار مختص یک برنامه یا تونل VPN نیست.", 11, 0xFF7389A4, false);
+        TextView note = text("کارت‌های دانلود و آپلود فقط ترافیک تونل VPN در این نشست‌اند. خط «کل گوشی» جداست.", 11, 0xFF7389A4, false);
         note.setLineSpacing(dp(2), 1.0f);
         LinearLayout.LayoutParams noteLp = matchWrap(); noteLp.topMargin = dp(14);
         root.addView(note, noteLp);
+
+        Button reset = new Button(this);
+        reset.setText("صفر کردن آمار");
+        root.addView(reset, matchWrap());
+        reset.setOnClickListener(v -> new AlertDialog.Builder(this)
+                .setMessage("آمار ذخیره‌شده پاک شود؟")
+                .setPositiveButton("بله", (d, w) -> { traffic.reset(); save(); updateStats(); })
+                .setNegativeButton("خیر", null).show());
 
         Button channel = new Button(this);
         channel.setText("کانال رسمی Abulix");
@@ -240,71 +260,74 @@ public class MainActivity extends Activity {
     }
 
     private void toggleMonitoring(Button button) {
-        if (monitoring) {
-            stopMonitoring();
-            button.setText("شروع پایش شبکه");
-            button.setTextColor(0xFF061523);
-            button.setBackground(rounded(0xFF6CE3F4, 0xFF42BDE5, 28));
-            statusText.setText("پایش متوقف است");
-            statusText.setTextColor(0xFFFFD18A);
-            pulseView.setActive(false);
-            Toast.makeText(this, "پایش شبکه متوقف شد", Toast.LENGTH_SHORT).show();
-            return;
+        if (traffic.running()) {
+            sample();
+            traffic.stop();
+            handler.removeCallbacks(sampleTask);
+        } else {
+            long r = TrafficStats.getTotalRxBytes(), t = TrafficStats.getTotalTxBytes();
+            if (r == TrafficStats.UNSUPPORTED || t == TrafficStats.UNSUPPORTED) {
+                showDialog("آمار در دسترس نیست", "این دستگاه آمار ترافیک کل را ارائه نمی‌دهد.");
+                return;
+            }
+            traffic.start(r, t, SystemClock.elapsedRealtime());
+            requestNotificationPermissionIfNeeded();
+            handler.postDelayed(sampleTask, 1000);
         }
-        if (TrafficStats.getTotalRxBytes() == TrafficStats.UNSUPPORTED ||
-                TrafficStats.getTotalTxBytes() == TrafficStats.UNSUPPORTED) {
-            showDialog("آمار در دسترس نیست", "این دستگاه آمار ترافیک کل را در اختیار Android قرار نمی‌دهد.");
-            return;
-        }
-        monitoring = true;
-        baseRx = TrafficStats.getTotalRxBytes();
-        baseTx = TrafficStats.getTotalTxBytes();
-        monitorStartTotalRx = totalRx;
-        monitorStartTotalTx = totalTx;
-        lastRx = baseRx; lastTx = baseTx; lastSampleTime = System.currentTimeMillis();
-        rxSpeed = 0; txSpeed = 0;
-        button.setText("توقف پایش");
-        button.setTextColor(0xFFFFFFFF);
-        button.setBackground(rounded(0xFF263D5A, 0xFF3B5575, 28));
-        statusText.setText("پایش فعال است");
-        statusText.setTextColor(0xFF7BE8BD);
-        pulseView.setActive(true);
-        requestNotificationPermissionIfNeeded();
-        sampleTraffic(); updateStats();
-        handler.removeCallbacks(sampleTask); handler.postDelayed(sampleTask, 1000);
+        boolean on = traffic.running();
+        button.setText(on ? "توقف پایش" : "شروع پایش شبکه");
+        statusText.setText(on ? "پایش فعال است" : "پایش متوقف است");
+        statusText.setTextColor(on ? 0xFF7BE8BD : 0xFFFFD18A);
+        updateStats();
     }
 
-    private void stopMonitoring() {
-        if (!monitoring) return;
-        sampleTraffic();
-        monitoring = false;
-        handler.removeCallbacks(sampleTask);
-        prefs.edit().putLong("monitored_rx", totalRx).putLong("monitored_tx", totalTx).apply();
-        rxSpeed = 0; txSpeed = 0; updateStats();
+    private void sample() {
+        traffic.sample(TrafficStats.getTotalRxBytes(), TrafficStats.getTotalTxBytes(), SystemClock.elapsedRealtime());
+        save();
     }
 
-    private void sampleTraffic() {
-        long nowRx = TrafficStats.getTotalRxBytes();
-        long nowTx = TrafficStats.getTotalTxBytes();
-        long now = System.currentTimeMillis();
-        if (nowRx < 0 || nowTx < 0 || baseRx < 0 || baseTx < 0) return;
-        long elapsed = Math.max(1, now - lastSampleTime);
-        rxSpeed = Math.max(0, (nowRx - lastRx) * 1000L / elapsed);
-        txSpeed = Math.max(0, (nowTx - lastTx) * 1000L / elapsed);
-        long sessionRx = Math.max(0, nowRx - baseRx);
-        long sessionTx = Math.max(0, nowTx - baseTx);
-        totalRx = monitorStartTotalRx + sessionRx;
-        totalTx = monitorStartTotalTx + sessionTx;
-        lastRx = nowRx; lastTx = nowTx; lastSampleTime = now;
-        prefs.edit().putLong("monitored_rx", totalRx).putLong("monitored_tx", totalTx).apply();
+    private void save() {
+        prefs.edit().putLong("monitored_rx", traffic.rx()).putLong("monitored_tx", traffic.tx()).apply();
     }
 
     private void updateStats() {
-        if (downloadValue == null || uploadValue == null) return;
-        downloadValue.setText(TrafficFormatter.bytes(totalRx));
-        uploadValue.setText(TrafficFormatter.bytes(totalTx));
-        downloadSpeed.setText("سرعت دریافت: " + TrafficFormatter.speed(monitoring ? rxSpeed : 0));
-        uploadSpeed.setText("سرعت ارسال: " + TrafficFormatter.speed(monitoring ? txSpeed : 0));
+        if (deviceText == null) return;
+        deviceText.setText("کل گوشی (پایش): ↓ " + TrafficFormatter.bytes(traffic.rx()) + "  ↑ " + TrafficFormatter.bytes(traffic.tx()));
+    }
+
+    private void toggleVpn() {
+        if (VpnState.state != VpnState.OFF) {
+            startService(new Intent(this, LixVpnService.class).setAction(LixVpnService.STOP));
+            return;
+        }
+        requestNotificationPermissionIfNeeded();
+        Intent consent = VpnService.prepare(this);
+        if (consent != null) startActivityForResult(consent, REQUEST_VPN);
+        else startVpn();
+    }
+
+    private void startVpn() {
+        startForegroundService(new Intent(this, LixVpnService.class).setAction(LixVpnService.START));
+    }
+
+    @Override protected void onActivityResult(int request, int result, Intent data) {
+        super.onActivityResult(request, result, data);
+        if (request != REQUEST_VPN) return;
+        if (result == RESULT_OK) startVpn();
+        else showDialog("اجازهٔ VPN داده نشد", "بدون این اجازه اتصال ممکن نیست.");
+    }
+
+    private void renderVpn() {
+        int st = VpnState.state;
+        vpnStatus.setText(st == VpnState.CONNECTED ? "متصل ✓" : st == VpnState.CONNECTING ? "در حال اتصال و آزمایش…"
+                : st == VpnState.STOPPING ? "در حال قطع…" : VpnState.error.isEmpty() ? "VPN قطع است" : VpnState.error);
+        vpnStatus.setTextColor(st == VpnState.CONNECTED ? 0xFF7BE8BD : 0xFFFFD18A);
+        connectButton.setText(st == VpnState.OFF ? "اتصال VPN" : "قطع اتصال");
+        downloadValue.setText(TrafficFormatter.bytes(VpnState.rx));
+        uploadValue.setText(TrafficFormatter.bytes(VpnState.tx));
+        downloadSpeed.setText("سرعت دریافت: " + TrafficFormatter.speed(VpnState.rxSpeed));
+        uploadSpeed.setText("سرعت ارسال: " + TrafficFormatter.speed(VpnState.txSpeed));
+        pulseView.setActive((st != VpnState.OFF || traffic.running()) && ValueAnimator.areAnimatorsEnabled());
     }
 
     private void updateNetworkInfo() {
@@ -329,13 +352,13 @@ public class MainActivity extends Activity {
             @Override public void onAvailable(Network network) {
                 runOnUiThread(() -> {
                     updateNetworkInfo();
-                    if (monitoring) showNetworkNotification("اتصال شبکه برقرار شد", "اینترنت دوباره در دسترس قرار گرفت.");
+                    if (traffic.running()) showNetworkNotification("اتصال شبکه برقرار شد", "اینترنت دوباره در دسترس قرار گرفت.");
                 });
             }
             @Override public void onLost(Network network) {
                 runOnUiThread(() -> {
                     updateNetworkInfo();
-                    if (monitoring) showNetworkNotification("اتصال شبکه قطع شد", "اتصال اینترنت دستگاه از دسترس خارج شد.");
+                    if (traffic.running()) showNetworkNotification("اتصال شبکه قطع شد", "اتصال اینترنت دستگاه از دسترس خارج شد.");
                 });
             }
             @Override public void onCapabilitiesChanged(Network network, NetworkCapabilities caps) {
@@ -431,7 +454,7 @@ public class MainActivity extends Activity {
     }
 
     private void showAbout() {
-        showDialog("دربارهٔ LixNet", "LixNet یک ابزار ساده برای دیدن وضعیت اتصال و مصرف کلی اینترنت دستگاه است. این نسخه VPN نیست و ترافیک را از تونل عبور نمی‌دهد. آمار از شمارنده‌های عمومی Android خوانده می‌شود و فقط هنگام فعال بودن پایش در برنامه جمع می‌شود.\n\nبرند: Abulix");
+        showDialog("دربارهٔ LixNet", "LixNet یک VPN مستقل بر پایهٔ موتور متن‌باز Lantern (مجوز GPL-3.0) است و وابسته به تیم Lantern نیست. ترافیک از سرورهای Lantern می‌گذرد و مشمول شرایط آن‌هاست.\n\nبرند: Abulix");
     }
 
     private void showDialog(String title, String message) {
@@ -488,7 +511,7 @@ public class MainActivity extends Activity {
             canvas.drawCircle(cx, cy, base*0.78f, paint); paint.setShader(null);
             paint.setColor(0xFFEFFFFF); paint.setTextAlign(Paint.Align.CENTER); paint.setTypeface(android.graphics.Typeface.create("sans-serif-medium", 1));
             paint.setTextSize(dp(14));
-            canvas.drawText(active ? "در حال پایش" : "LIXNET", cx, cy + dp(5), paint);
+            canvas.drawText(active ? "فعال" : "LIXNET", cx, cy + dp(5), paint);
         }
     }
 }

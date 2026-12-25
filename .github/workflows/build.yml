@@ -10,6 +10,7 @@ on:
 jobs:
   android:
     runs-on: ubuntu-latest
+    timeout-minutes: 90
     permissions:
       contents: read
     steps:
@@ -25,7 +26,31 @@ jobs:
       - name: Set up Gradle 8.7
         uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: '8.7'
+          gradle-version: '8.14.3'
+
+      - name: Fetch Lantern engine (pinned)
+        run: |
+          git init -q upstream && cd upstream
+          git remote add origin https://github.com/getlantern/lantern.git
+          git fetch -q --depth 1 origin 63ebe10f8e1391de71242b64160262786ca7c3cf
+          git checkout -q FETCH_HEAD
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: upstream/go.mod
+          cache-dependency-path: upstream/go.sum
+
+      - name: Build liblantern.aar
+        run: |
+          set -euo pipefail
+          export PATH="$PATH:$(go env GOPATH)/bin"
+          cd upstream
+          make install-android-sdk
+          make install-gomobile
+          export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/28.2.13676358"
+          make build-android
+          cp android/app/libs/liblantern.aar ../app/libs/
 
       - name: Configure optional release signing
         env:

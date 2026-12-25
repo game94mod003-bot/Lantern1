@@ -6,3 +6,5 @@ local.properties
 *.jks
 *.keystore
 app/build/
+app/libs/*.aar
+upstream/
