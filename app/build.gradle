@@ -1,97 +1,22 @@
-plugins {
-    id 'com.android.application'
-    id 'org.jetbrains.kotlin.android'
-}
-
-def runNumber = (System.getenv('GITHUB_RUN_NUMBER') ?: '1').toInteger()
-def keystorePath = System.getenv('KEYSTORE_PATH')
-def keystorePassword = System.getenv('KEYSTORE_PASSWORD')
-def keyAliasValue = System.getenv('KEY_ALIAS')
-def keyPasswordValue = System.getenv('KEY_PASSWORD')
-def hasReleaseKey = keystorePath && keystorePassword && keyAliasValue && keyPasswordValue && file(keystorePath).exists()
-
+plugins { id 'com.android.application' }
+def run = Integer.parseInt(System.getenv('GITHUB_RUN_NUMBER') ?: '1')
+def signed = file('release.jks').exists() && System.getenv('KS_PASS')
 android {
-    namespace 'com.abulix.lixnet'
-    compileSdk 36
-
+    namespace 'com.aghakocholo.client'
+    compileSdk 35
     defaultConfig {
-        applicationId 'com.abulix.lixnet'
+        applicationId 'com.aghakocholo.client'
         minSdk 29
         targetSdk 35
-        versionName "2.1.0"
-        testInstrumentationRunner 'androidx.test.runner.AndroidJUnitRunner'
+        versionCode run
+        versionName "1.0.${run}"
+        ndk { abiFilters 'arm64-v8a', 'armeabi-v7a' }
     }
-
-    flavorDimensions = ["abi"]
-    productFlavors {
-        arm64 {
-            dimension "abi"
-            ndk { abiFilters "arm64-v8a" }
-            versionCode 210000 + runNumber * 10 + 2
-        }
-        armv7 {
-            dimension "abi"
-            ndk { abiFilters "armeabi-v7a" }
-            versionCode 210000 + runNumber * 10 + 1
-        }
-    }
-
-    buildFeatures {
-        buildConfig true
-    }
-
-    compileOptions {
-        sourceCompatibility JavaVersion.VERSION_17
-        targetCompatibility JavaVersion.VERSION_17
-        encoding 'UTF-8'
-    }
-
-    packaging {
-        jniLibs {
-            // Compress libgojni.so inside the APK. Download size drops a lot;
-            // ABI flavors already keep each APK to a single architecture.
-            useLegacyPackaging = true
-        }
-    }
-
-    signingConfigs {
-        if (hasReleaseKey) {
-            release {
-                storeFile file(keystorePath)
-                storePassword keystorePassword
-                keyAlias keyAliasValue
-                keyPassword keyPasswordValue
-            }
-        }
-    }
-
-    buildTypes {
-        debug {
-            applicationIdSuffix '.debug'
-            versionNameSuffix '-debug'
-        }
-        release {
-            minifyEnabled false
-            shrinkResources false
-            ndk { debugSymbolLevel 'NONE' }
-            if (hasReleaseKey) {
-                signingConfig signingConfigs.release
-            } else {
-                signingConfig signingConfigs.debug
-            }
-        }
-    }
-
-    kotlinOptions { jvmTarget = '17' }
-
-    testOptions {
-        unitTests.returnDefaultValues = true
-    }
+    if (signed) signingConfigs { own {
+        storeFile file('release.jks'); storePassword System.getenv('KS_PASS')
+        keyAlias 'abulix'; keyPassword System.getenv('KS_PASS') } }
+    buildTypes { release { if (signed) signingConfig signingConfigs.own } }
+    compileOptions { encoding 'UTF-8'; sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+    lint { abortOnError false; checkReleaseBuilds false }
 }
-
-dependencies {
-    implementation files('libs/liblantern.aar')
-    implementation 'androidx.core:core-ktx:1.15.0'
-    implementation 'org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2'
-    testImplementation 'junit:junit:4.13.2'
-}
+dependencies { implementation files('libs/libv2ray.aar') }

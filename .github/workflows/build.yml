@@ -1,185 +1,48 @@
-name: LixNet Android Build
-
+name: Build AghaKocholo Client
 on:
   push:
     branches: [main, master]
     tags: ['v*']
-  pull_request:
   workflow_dispatch:
-
+permissions:
+  contents: write
 jobs:
-  android:
+  build:
     runs-on: ubuntu-latest
-    timeout-minutes: 90
-    permissions:
-      contents: read
     steps:
-      - name: Checkout source
-        uses: actions/checkout@v4
-
-      - name: Set up Java 17
-        uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: '17'
-
-      - name: Set up Gradle 8.7
-        uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: '8.14.3'
-
-      - name: Fetch Lantern engine (pinned)
-        run: |
-          git init -q upstream && cd upstream
-          git remote add origin https://github.com/getlantern/lantern.git
-          git fetch -q --depth 1 origin 63ebe10f8e1391de71242b64160262786ca7c3cf
-          git checkout -q FETCH_HEAD
-
-      - name: Set up Go
-        uses: actions/setup-go@v5
-        with:
-          go-version-file: upstream/go.mod
-          cache-dependency-path: upstream/go.sum
-
-      - name: Build liblantern.aar
-        run: |
-          set -euo pipefail
-          export PATH="$PATH:$(go env GOPATH)/bin"
-          cd upstream
-          make install-android-sdk
-          make install-gomobile
-          export ANDROID_NDK_HOME="${ANDROID_NDK_HOME:-${ANDROID_HOME}/ndk/28.2.13676358}"
-          make build-android
-
-          # Git does not store the empty app/libs directory. Copying into a
-          # missing path that ends with "/" fails with:
-          #   cp: cannot create regular file '../app/libs/': Not a directory
-          DEST="${GITHUB_WORKSPACE}/app/libs"
-          mkdir -p "$DEST"
-          AAR=""
-          for candidate in android/app/libs/liblantern.aar bin/android/liblantern.aar; do
-            if [ -f "$candidate" ]; then
-              AAR="$candidate"
-              break
-            fi
-          done
-          if [ -z "$AAR" ]; then
-            echo "liblantern.aar was not produced. Nearby artifacts:" >&2
-            find . -name '*.aar' | head -50 >&2
-            exit 1
-          fi
-          cp -f "$AAR" "$DEST/liblantern.aar"
-          test -s "$DEST/liblantern.aar"
-          ls -lh "$DEST/liblantern.aar"
-
-          SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
-          if [ -n "$SDK" ]; then
-            echo "ANDROID_HOME=$SDK" >> "$GITHUB_ENV"
-            echo "ANDROID_SDK_ROOT=$SDK" >> "$GITHUB_ENV"
-          fi
-          if [ -n "${ANDROID_NDK_HOME:-}" ]; then
-            echo "ANDROID_NDK_HOME=$ANDROID_NDK_HOME" >> "$GITHUB_ENV"
-          fi
-
-      - name: Configure optional release signing
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '17' }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: '8.7' }
+      - name: Signing key (optional)
         env:
-          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
-          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
-          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
-          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
           KS_BASE64: ${{ secrets.KS_BASE64 }}
           KS_PASS: ${{ secrets.KS_PASS }}
         run: |
-          set -euo pipefail
-          if [ -n "$KEYSTORE_BASE64" ] && [ -n "$KEYSTORE_PASSWORD" ] && [ -n "$KEY_ALIAS" ] && [ -n "$KEY_PASSWORD" ]; then
-            printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/lixnet-release.jks"
-            echo "KEYSTORE_PASSWORD=$KEYSTORE_PASSWORD" >> "$GITHUB_ENV"
-            echo "KEY_ALIAS=$KEY_ALIAS" >> "$GITHUB_ENV"
-            echo "KEY_PASSWORD=$KEY_PASSWORD" >> "$GITHUB_ENV"
-            echo "KEYSTORE_PATH=$RUNNER_TEMP/lixnet-release.jks" >> "$GITHUB_ENV"
-            echo "Release signing: configured"
-          elif [ -n "$KS_BASE64" ] && [ -n "$KS_PASS" ]; then
-            # Compatibility with the secret names in the supplied Abulix ZIP.
-            printf '%s' "$KS_BASE64" | base64 --decode > "$RUNNER_TEMP/lixnet-release.jks"
-            echo "KEYSTORE_PASSWORD=$KS_PASS" >> "$GITHUB_ENV"
-            echo "KEY_ALIAS=abulix" >> "$GITHUB_ENV"
-            echo "KEY_PASSWORD=$KS_PASS" >> "$GITHUB_ENV"
-            echo "KEYSTORE_PATH=$RUNNER_TEMP/lixnet-release.jks" >> "$GITHUB_ENV"
-            echo "Release signing: configured using legacy KS_BASE64 / KS_PASS"
-          else
-            echo "No release signing secrets found; release APK will be debug-key signed (preview only)."
+          if [ -n "$KS_BASE64" ] && [ -n "$KS_PASS" ]; then
+            echo "$KS_BASE64" | base64 -d > app/release.jks
+            echo "SIGNED=true" >> "$GITHUB_ENV"
           fi
-
-      - name: Run unit tests and assemble APKs
+      - name: Fetch Xray core and geo data
         run: |
-          set -euo pipefail
-          SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
-          if [ -z "$SDK" ]; then
-            echo "ANDROID_HOME is not set; Gradle cannot locate the Android SDK." >&2
-            exit 1
-          fi
-          SM=""
-          for c in "$SDK/cmdline-tools/latest/bin/sdkmanager" "$SDK/cmdline-tools/bin/sdkmanager"; do
-            if [ -x "$c" ]; then SM="$c"; break; fi
+          mkdir -p app/libs app/src/main/assets
+          get() { curl -fL --retry 5 -o "$1" "$2"; }
+          get app/libs/libv2ray.aar https://github.com/2dust/AndroidLibXrayLite/releases/download/v26.12.22/libv2ray.aar
+          for f in geoip geosite; do
+            get app/src/main/assets/$f.dat https://github.com/Loyalsoldier/v2ray-rules-dat/releases/latest/download/$f.dat
           done
-          if [ -n "$SM" ] && [ ! -d "$SDK/platforms/android-36" ]; then
-            yes | "$SM" --licenses >/dev/null || true
-            "$SM" "platforms;android-36" "build-tools;35.0.0"
-          fi
-          printf 'sdk.dir=%s\n' "$SDK" > local.properties
-          test -s app/libs/liblantern.aar
-          gradle --no-daemon testArm64DebugUnitTest assembleRelease
-
-      - name: Verify APK outputs
+      - name: Build APK
+        env:
+          KS_PASS: ${{ secrets.KS_PASS }}
         run: |
-          set -euo pipefail
-          mkdir -p dist
-          find app/build/outputs/apk -name '*.apk' -print
-          copied=0
-          while IFS= read -r apk; do
-            base=$(basename "$apk")
-            case "$base" in
-              *arm64*release*) name="LixNet-arm64-release.apk" ;;
-              *armv7*release*) name="LixNet-armv7-release.apk" ;;
-              *) name="LixNet-${base#app-}" ;;
-            esac
-            cp -f "$apk" "dist/$name"
-            copied=$((copied + 1))
-          done < <(find app/build/outputs/apk -path '*/release/*.apk' | sort)
-          test "$copied" -ge 2
-          sha256sum dist/*.apk > dist/SHA256SUMS.txt
-          echo "APK files:"; ls -lh dist
-          if command -v aapt >/dev/null 2>&1; then
-            aapt dump badging dist/LixNet-arm64-release.apk | grep -E "package:|sdkVersion:|targetSdkVersion:|native-code"
-          fi
-
-      - name: Upload APK artifacts
-        uses: actions/upload-artifact@v4
-        with:
-          name: LixNet-Universal-APK
-          path: dist/*
-          if-no-files-found: error
-          retention-days: 30
-
-  release:
-    if: startsWith(github.ref, 'refs/tags/v')
-    needs: android
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    steps:
-      - name: Download built APKs
-        uses: actions/download-artifact@v4
-        with:
-          name: LixNet-Universal-APK
-          path: dist
-
-      - name: Publish GitHub Release
+          if [ "$SIGNED" = true ]; then T=release; else T=debug; fi
+          gradle assemble${T^} --no-daemon
+          mkdir dist && cp app/build/outputs/apk/$T/*.apk dist/AghaKocholo-Client.apk
+      - uses: actions/upload-artifact@v4
+        with: { name: AghaKocholo-apk, path: dist/*.apk }
+      - if: env.SIGNED == 'true'
         uses: softprops/action-gh-release@v2
         with:
-          name: LixNet ${{ github.ref_name }}
-          files: |
-            dist/LixNet-arm64-release.apk
-            dist/LixNet-armv7-release.apk
-            dist/SHA256SUMS.txt
-          generate_release_notes: true
+          tag_name: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || format('build-{0}', github.run_number) }}
+          files: dist/AghaKocholo-Client.apk

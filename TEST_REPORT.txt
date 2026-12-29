@@ -1,3 +1,0 @@
-Source checks: run scripts/verify_project.py.
-Gradle APK, device, and live tunnel tests: NOT RUN in this environment (no Android SDK / device).
-Connection logic matches upstream LanternVpnService and no longer fails a live tunnel on an extra HTTPS probe.

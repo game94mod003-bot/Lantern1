@@ -1,5 +1,0 @@
-<resources>
-    <string name="app_name">LixNet</string>
-    <string name="channel_name">هشدارهای وضعیت شبکه</string>
-    <string name="channel_description">اعلان‌های قطع و وصل شدن اینترنت هنگام پایش</string>
-</resources>
