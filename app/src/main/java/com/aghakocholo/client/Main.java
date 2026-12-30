@@ -17,8 +17,14 @@ public class Main extends Activity {
     private final Handler ui = new Handler(Looper.getMainLooper());
     private SharedPreferences p;
     private FrameLayout page;
-    private Flag flag;
-    private Button power, pick;
+    private Ui.Flag flag;
+    private Ui.Power power;
+    private Ui.Graph graph;
+    private Button pick;
+    private LinearLayout nav;
+    private String cc = "", ipNow = "";
+    private long lastRx, lastTx;
+    private final Map<String, Long> pings = new java.util.concurrent.ConcurrentHashMap<>();
     private TextView status, ipBefore, ipAfter, traffic, tunnel;
     private int tab, last = -1;
     private long rx0, tx0;
@@ -28,36 +34,56 @@ public class Main extends Activity {
         super.onCreate(b);
         p = getSharedPreferences("s", 0);
         getWindow().getDecorView().setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
+        getWindow().setStatusBarColor(0xff0a0e23);
+        getWindow().setNavigationBarColor(0xff0a0e23);
         FrameLayout root = new FrameLayout(this);
-        root.setBackgroundColor(0xff0b1020);
+        root.setBackgroundColor(0xff0a0e23);
         root.setFitsSystemWindows(true);
-        root.addView(flag = new Flag(this));
+        root.addView(flag = new Ui.Flag(this));
         LinearLayout col = column();
-        col.addView(text("آقا کوچولو کلاینت", 22));
+        TextView title = text("⚡ آقا کوچولو کلاینت", 22);
+        title.setTypeface(null, Typeface.BOLD);
+        col.addView(title);
         col.addView(page = new FrameLayout(this), new LinearLayout.LayoutParams(-1, 0, 1));
-        LinearLayout nav = new LinearLayout(this);
-        String[] names = {"خانه", "کانفیگ‌ها", "پروکسی", "محدودکننده"};
+        nav = new LinearLayout(this);
+        nav.setBackground(Ui.card(this, 28, 0xee161d45));
+        nav.setPadding(dp(5), dp(5), dp(5), dp(5));
+        String[] names = {"🏠\nخانه", "🌍\nکانفیگ‌ها", "🧩\nپروکسی", "⛔\nمحدودکننده"};
         for (int i = 0; i < 4; i++) {
             int n = i;
-            nav.addView(button(names[i], v -> show(n)), new LinearLayout.LayoutParams(0, -2, 1));
+            Button x = button(names[i], v -> show(n));
+            x.setTextSize(11);
+            nav.addView(x, new LinearLayout.LayoutParams(0, dp(58), 1));
         }
         col.addView(nav);
         root.addView(col);
         setContentView(root);
+        String saved = p.getString("cc0", "IR");
+        root.post(() -> flag.set(saved));
         if (Build.VERSION.SDK_INT >= 33) requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"}, 2);
         show(0);
     }
 
-    private LinearLayout column() { LinearLayout l = new LinearLayout(this); l.setOrientation(1); l.setPadding(24, 12, 24, 12); return l; }
+    private int dp(float v) { return Ui.dp(this, v); }
+    private LinearLayout column() { LinearLayout l = new LinearLayout(this); l.setOrientation(1); l.setPadding(dp(12), dp(6), dp(12), dp(6)); return l; }
     private TextView text(String s, int size) {
         TextView t = new TextView(this);
-        t.setText(s); t.setTextSize(size); t.setTextColor(Color.WHITE); t.setGravity(Gravity.CENTER); t.setPadding(8, 8, 8, 8);
+        t.setText(s); t.setTextSize(size); t.setTextColor(Color.WHITE); t.setGravity(Gravity.CENTER); t.setPadding(dp(6), dp(5), dp(6), dp(5));
+        t.setShadowLayer(8, 0, 2, 0xcc000000);
         return t;
     }
     private Button button(String s, View.OnClickListener c) {
         Button b = new Button(this);
-        b.setText(s); b.setAllCaps(false); b.setTextSize(12); b.setOnClickListener(c);
+        b.setText(s); b.setAllCaps(false); b.setTextSize(14); b.setTextColor(Color.WHITE); b.setOnClickListener(c);
+        b.setStateListAnimator(null); b.setMinWidth(0); b.setMinimumWidth(0);
+        b.setBackground(Ui.card(this, 18, 0x664453b8, 0x66202860));
+        b.setPadding(dp(10), dp(6), dp(10), dp(6));
         return b;
+    }
+    private void add(LinearLayout parent, View v) {
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
+        lp.setMargins(0, dp(5), 0, dp(5));
+        parent.addView(v, lp);
     }
     private void toast(String s) { Toast.makeText(this, s, Toast.LENGTH_LONG).show(); }
     private List<String> links() {
@@ -73,44 +99,100 @@ public class Main extends Activity {
         ScrollView s = new ScrollView(this);
         s.addView(c);
         page.addView(s);
-        flag.setAlpha(n == 0 ? 1f : .25f);
+        flag.animate().alpha(n == 0 ? 1f : .3f).start();
+        for (int i = 0; i < nav.getChildCount(); i++)
+            nav.getChildAt(i).setBackground(i == n ? Ui.card(this, 22, 0xff6c7cff, 0xff8a3ffc) : Ui.card(this, 22, 0));
+        c.setAlpha(0); c.setTranslationY(dp(30));
+        c.animate().alpha(1).translationY(0).setDuration(300);
         if (n == 0) home(c); else if (n == 1) configs(c); else if (n == 2) proxy(c); else limiter(c);
     }
 
     private void home(LinearLayout c) {
         c.setGravity(Gravity.CENTER_HORIZONTAL);
-        c.addView(status = text("", 16));
-        power = button("", v -> {
+        c.addView(status = text("", 19));
+        power = new Ui.Power(this);
+        power.setContentDescription("اتصال");
+        power.setOnClickListener(v -> {
             if (Vpn.state != Vpn.OFF) startService(new Intent(this, Vpn.class).setAction("stop"));
             else if (links().isEmpty()) { show(1); toast("اول اشتراک اضافه کنید"); }
             else start("start");
         });
-        power.setTextSize(22);
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(440, 440);
-        lp.setMargins(0, 40, 0, 40);
-        c.addView(power, lp);
-        c.addView(ipBefore = text("آی‌پی قبل از تونل: " + p.getString("ip0", "…"), 15));
-        c.addView(ipAfter = text("آی‌پی بعد از تونل: —", 15));
-        c.addView(traffic = text("", 15));
+        c.addView(power, new LinearLayout.LayoutParams(dp(260), dp(260)));
+        LinearLayout ips = card();
+        ips.addView(ipBefore = text("آی‌پی قبل از تونل: " + p.getString("ip0", "…"), 14));
+        ips.addView(ipAfter = text("", 14));
+        ipAfter.setOnClickListener(v -> ip(Vpn.state == Vpn.ON));
+        add(c, ips);
+        LinearLayout stats = card();
+        stats.addView(traffic = text("", 15));
+        stats.addView(graph = new Ui.Graph(this), new LinearLayout.LayoutParams(-1, dp(56)));
+        add(c, stats);
         LinearLayout row = new LinearLayout(this);
         row.setGravity(Gravity.CENTER);
         row.addView(tunnel = text("", 14));
         row.addView(button("؟", v -> new AlertDialog.Builder(this).setMessage(
-                "تونل برای مواقع سخت فیلترینگ است که برای همه اپراتورها کار می‌کند، اما کانفیگ‌هایی که تونل نیستند برای بعضی از اپراتورها کند و برای بعضی به خوبی وصل می‌شوند.\n\nتشخیص تونل فقط از روی نام کانفیگ است.").show()), 120, -2);
+                "تونل برای مواقع سخت فیلترینگ است که برای همه اپراتورها کار می‌کند، اما کانفیگ‌هایی که تونل نیستند برای بعضی از اپراتورها کند و برای بعضی به خوبی وصل می‌شوند.\n\nتشخیص تونل فقط از روی نام کانفیگ است.").show()), dp(44), dp(40));
         c.addView(row);
-        c.addView(pick = button("", v -> {
-            List<String> l = links();
-            String[] names = new String[l.size() + 1];
-            names[0] = "⚡ خودکار (سریع‌ترین)";
-            for (int i = 0; i < l.size(); i++) names[i + 1] = Conf.name(l.get(i));
-            new AlertDialog.Builder(this).setItems(names, (d, i) -> select(i == 0 ? "" : l.get(i - 1))).show();
+        add(c, pick = button("", v -> {
+            Dialog d = new Dialog(this);
+            LinearLayout list = column();
+            list.setBackground(Ui.card(this, 24, 0xff11173a));
+            add(list, button("⚡ خودکار (سریع‌ترین)", x -> { d.dismiss(); select(""); }));
+            for (String l : links()) add(list, server(l, x -> { d.dismiss(); select(l); }));
+            ScrollView s = new ScrollView(this);
+            s.addView(list);
+            d.requestWindowFeature(Window.FEATURE_NO_TITLE);
+            d.setContentView(s);
+            d.getWindow().setBackgroundDrawableResource(android.R.color.transparent);
+            d.getWindow().setLayout(-1, -2);
+            d.getWindow().setGravity(Gravity.BOTTOM);
+            d.show();
         }));
+        if (links().isEmpty()) add(c, button("➕ افزودن اشتراک", v -> show(1)));
         last = -1;
         refresh();
     }
 
+    private LinearLayout card() {
+        LinearLayout l = column();
+        l.setBackground(Ui.card(this, 22, 0xcc1b2352, 0xcc111738));
+        return l;
+    }
+
+    private Button server(String link, View.OnClickListener click) {
+        String name = Conf.name(link), code = Ui.code(name);
+        Long ms = pings.get(link);
+        Button b = button((link.equals(p.getString("sel", "")) ? "✅ " : "") + name
+                + "\n" + link.substring(0, link.indexOf(':')).toUpperCase(Locale.ROOT) + (ms == null ? "" : ms < 0 ? "  •  بدون پاسخ" : "  •  " + ms + " ms"), click);
+        Bitmap bm = code == null ? null : Ui.flag(this, code);
+        if (bm != null) {
+            android.graphics.drawable.BitmapDrawable d = new android.graphics.drawable.BitmapDrawable(getResources(), bm);
+            d.setBounds(0, 0, dp(38), dp(38) * bm.getHeight() / bm.getWidth());
+            b.setCompoundDrawablesRelative(d, null, null, null);
+        }
+        return b;
+    }
+
+    private void ping() {
+        List<String> all = links();
+        toast("در حال تست " + all.size() + " کانفیگ…");
+        new Thread(() -> {
+            try { Vpn.initCore(this); } catch (Exception e) { ui.post(() -> toast("خطا: " + e.getMessage())); return; }
+            java.util.concurrent.ExecutorService pool = java.util.concurrent.Executors.newFixedThreadPool(6);
+            for (String l : all) pool.execute(() -> {
+                long ms;
+                try { ms = libv2ray.Libv2ray.measureOutboundDelay(Conf.full(l, false, null, null), "https://www.gstatic.com/generate_204"); }
+                catch (Exception e) { ms = -1; }
+                pings.put(l, ms);
+                ui.post(() -> { if (tab == 1) show(1); });
+            });
+            pool.shutdown();
+        }).start();
+    }
+
     private void select(String link) {
         p.edit().putString("sel", link).apply();
+        ipNow = "";
         if (Vpn.state == Vpn.ON) start("start");
         show(0);
     }
@@ -134,51 +216,48 @@ public class Main extends Activity {
         int st = Vpn.state;
         long rx = TrafficStats.getUidRxBytes(android.os.Process.myUid()), tx = TrafficStats.getUidTxBytes(android.os.Process.myUid());
         String name = st == Vpn.ON ? Conf.name(Vpn.link) : p.getString("sel", "").isEmpty() ? "خودکار (سریع‌ترین)" : Conf.name(p.getString("sel", ""));
-        pick.setText("کانفیگ: " + (st == Vpn.ON ? flag.emoji + " " : "") + name + " ▾");
-        traffic.setText(st == Vpn.ON ? "⬇ " + size(rx - rx0) + "    ⬆ " + size(tx - tx0) : "");
+        pick.setText("🌍  " + name + "  ▴");
+        if (st == Vpn.ON) {
+            traffic.setText("⬇ " + size(rx - rx0) + "  (" + size(rx - lastRx) + "/s)     ⬆ " + size(tx - tx0) + "  (" + size(tx - lastTx) + "/s)");
+            graph.add(rx - lastRx, tx - lastTx);
+        } else traffic.setText("⬇ 0 KB     ⬆ 0 KB");
+        lastRx = rx; lastTx = tx;
         if (st == last) { if (st == Vpn.BUSY || !Vpn.msg.isEmpty()) status.setText(Vpn.msg.isEmpty() ? "در حال اتصال…" : Vpn.msg); return; }
         last = st;
         status.setText(st == Vpn.ON ? "وصل شدید ✅" : st == Vpn.BUSY ? "در حال اتصال…" : st == Vpn.BLOCK ? "⛔ اینترنت مسدود است" : Vpn.msg.isEmpty() ? "قطع" : Vpn.msg);
-        power.setText(st == Vpn.ON ? "قطع" : st == Vpn.BUSY ? "لغو" : st == Vpn.BLOCK ? "رفع مسدودی" : "⏻ اتصال");
-        GradientDrawable g = new GradientDrawable(GradientDrawable.Orientation.TL_BR, st == Vpn.ON ? new int[]{0xff00e09a, 0xff007a63}
-                : st == Vpn.BLOCK ? new int[]{0xffff5a6e, 0xff8a1030} : new int[]{0xff6c7bff, 0xff3a1f8f});
-        g.setShape(GradientDrawable.OVAL); g.setStroke(14, 0x55ffffff);
-        power.setBackground(g);
-        power.clearAnimation();
-        if (st == Vpn.BUSY) {
-            android.view.animation.ScaleAnimation a = new android.view.animation.ScaleAnimation(1, 1.08f, 1, 1.08f, 1, .5f, 1, .5f);
-            a.setDuration(600); a.setRepeatMode(2); a.setRepeatCount(-1); power.startAnimation(a);
-        }
+        power.state = st;
+        power.invalidate();
         String tn = name.toLowerCase(Locale.ROOT);
         tunnel.setText(st != Vpn.ON ? "وضعیت تونل: —" : tn.contains("tunnel") || tn.contains("تونل") || tn.contains("تانل") ? "این کانفیگ تونل است ✅" : "این کانفیگ تونل نیست");
-        ipAfter.setText("آی‌پی بعد از تونل: —");
-        if (st == Vpn.ON) { rx0 = rx; tx0 = tx; ip(true); } else if (st == Vpn.OFF) ip(false);
+        ipAfter.setText("آی‌پی بعد از تونل: " + (st == Vpn.ON && !ipNow.isEmpty() ? ipNow : "—"));
+        if (st == Vpn.ON) { if (ipNow.isEmpty()) { rx0 = rx; tx0 = tx; ip(true); } else flag.set(cc); }
+        else { ipNow = ""; if (st == Vpn.OFF) ip(false); }
     }
 
     private static String size(long b) { return b < 1048576 ? Math.max(0, b) / 1024 + " KB" : String.format(Locale.US, "%.1f MB", b / 1048576.0); }
 
     private void ip(boolean through) {
+        String session = Vpn.user;
+        if (through) ipAfter.setText("آی‌پی بعد از تونل: در حال دریافت…");
         new Thread(() -> {
-            try {
-                java.net.Proxy proxy = java.net.Proxy.NO_PROXY;
-                if (through) {
-                    Authenticator.setDefault(new Authenticator() {
-                        protected PasswordAuthentication getPasswordAuthentication() { return new PasswordAuthentication(Vpn.user, Vpn.pass.toCharArray()); }
-                    });
-                    proxy = new java.net.Proxy(java.net.Proxy.Type.SOCKS, new InetSocketAddress("127.0.0.1", 10808));
+            String[] found = null;
+            for (int i = 0; i < 3 && found == null; i++) try {
+                Thread.sleep(through ? 700 + i * 1500L : i * 1000L);
+                found = through ? Net.ip(10808, Vpn.user, Vpn.pass) : Net.ip(0, "", "");
+            } catch (Exception ignored) {}
+            String[] r = found;
+            ui.post(() -> {
+                if (through != (Vpn.state == Vpn.ON) || through && !session.equals(Vpn.user)) return;
+                if (r == null) {
+                    if (through && tab == 0) ipAfter.setText("آی‌پی دریافت نشد؛ کانفیگ پاسخ نمی‌دهد (برای تلاش دوباره بزنید)");
+                    return;
                 }
-                org.json.JSONObject j = new org.json.JSONObject(get("https://api.country.is/", proxy));
-                String ip = j.getString("ip"), cc = j.getString("country");
-                String e = new String(Character.toChars(0x1F1A5 + cc.charAt(0))) + new String(Character.toChars(0x1F1A5 + cc.charAt(1)));
-                ui.post(() -> {
-                    if (through != (Vpn.state == Vpn.ON)) return;
-                    flag.set(e);
-                    if (!through) p.edit().putString("ip0", ip + " " + e).apply();
-                    if (tab == 0) (through ? ipAfter : ipBefore).setText("آی‌پی " + (through ? "بعد از" : "قبل از") + " تونل: " + ip + " " + e);
-                });
-            } catch (Exception ex) {
-                ui.post(() -> { if (tab == 0 && through) ipAfter.setText("آی‌پی بعد از تونل: دریافت نشد"); });
-            }
+                String shown = r[0] + " (" + new Locale("fa", r[1]).getDisplayCountry(new Locale("fa")) + ")";
+                flag.set(r[1]);
+                if (through) { ipNow = shown; cc = r[1]; }
+                else p.edit().putString("ip0", shown).putString("cc0", r[1]).apply();
+                if (tab == 0) (through ? ipAfter : ipBefore).setText("آی‌پی " + (through ? "بعد از" : "قبل از") + " تونل: " + shown);
+            });
         }).start();
     }
 
@@ -195,14 +274,16 @@ public class Main extends Activity {
     }
 
     private void configs(LinearLayout c) {
-        c.addView(button("➕ افزودن اشتراک / کانفیگ", v -> {
+        Button plus = button("➕ افزودن اشتراک / کانفیگ", v -> {
             EditText e = new EditText(this);
             e.setHint("لینک اشتراک یا کانفیگ‌ها");
             new AlertDialog.Builder(this).setView(e).setPositiveButton("افزودن", (d, w) -> add(e.getText().toString().trim(), false)).show();
-        }));
+        });
+        add(c, button("📶 تست پینگ همه", v -> ping()));
         if (!p.getString("sub", "").isEmpty()) c.addView(button("🔄 به‌روزرسانی اشتراک", v -> add(p.getString("sub", ""), true)));
         c.addView(button("⚡ خودکار (سریع‌ترین)", v -> select("")));
-        for (String l : links()) c.addView(button((l.equals(p.getString("sel", "")) ? "✅ " : "") + Conf.name(l), v -> select(l)));
+        for (String l : links()) add(c, server(l, v -> select(l)));
+        add(c, plus);
     }
 
     private void add(String in, boolean update) {

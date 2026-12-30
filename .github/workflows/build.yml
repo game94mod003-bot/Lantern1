@@ -32,6 +32,13 @@ jobs:
           for f in geoip geosite; do
             get app/src/main/assets/$f.dat https://github.com/Loyalsoldier/v2ray-rules-dat/releases/latest/download/$f.dat
           done
+      - name: Render HD flags
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq librsvg2-bin
+          curl -fL --retry 5 -o fl.tgz https://github.com/hampusborgos/country-flags/archive/refs/heads/main.tar.gz
+          mkdir -p svg app/src/main/assets/flags && tar -xzf fl.tgz -C svg --strip-components=2 country-flags-main/svg
+          for f in svg/??.svg; do rsvg-convert -w 960 "$f" -o "app/src/main/assets/flags/$(basename "$f" .svg).png"; done
+          test -f app/src/main/assets/flags/ir.png
       - name: Build APK
         env:
           KS_PASS: ${{ secrets.KS_PASS }}
