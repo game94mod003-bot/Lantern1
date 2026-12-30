@@ -13,6 +13,7 @@ import libv2ray.*;
 public class Vpn extends VpnService implements CoreCallbackHandler {
     static final int OFF = 0, BUSY = 1, ON = 2, BLOCK = 3;
     static volatile int state = OFF;
+    static volatile long since, rx0, tx0;
     static volatile String msg = "", link = "", user = "", pass = "";
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
     private ParcelFileDescriptor tun;
@@ -83,6 +84,9 @@ public class Vpn extends VpnService implements CoreCallbackHandler {
         core = Libv2ray.newCoreController(this);
         core.startLoop(Conf.full(chosen, p.getBoolean("ads", true), user, pass), tun.getFd());
         if (!core.getIsRunning()) throw new Exception("هسته اجرا نشد");
+        since = android.os.SystemClock.elapsedRealtime();
+        rx0 = android.net.TrafficStats.getUidRxBytes(android.os.Process.myUid());
+        tx0 = android.net.TrafficStats.getUidTxBytes(android.os.Process.myUid());
         state = ON; msg = "";
     }
 
