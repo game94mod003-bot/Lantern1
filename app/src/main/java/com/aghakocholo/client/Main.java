@@ -5,6 +5,7 @@ import android.content.*;
 import android.content.pm.*;
 import android.content.res.ColorStateList;
 import android.graphics.drawable.*;
+import android.text.TextUtils;
 import android.net.*;
 import android.os.*;
 import android.view.*;
@@ -178,8 +179,7 @@ public class Main extends Activity {
 
         LinearLayout tn = Ui.card(this, false);
         tn.addView(tunnel = t("", 13, -1, false), new LinearLayout.LayoutParams(0, -2, 1));
-        TextView q = button("؟", v -> new AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert).setTitle("تونل چیست؟").setMessage(
-                "تونل برای مواقع سخت فیلترینگ است که برای همه اپراتورها کار می‌کند، اما کانفیگ‌هایی که تونل نیستند برای بعضی از اپراتورها کند و برای بعضی به خوبی وصل می‌شوند.\n\nتشخیص تونل فقط از روی نام کانفیگ است.").setPositiveButton("باشه", null).show());
+        TextView q = button("؟", v -> info("تونل چیست؟", "تونل برای مواقع سخت فیلترینگ است که برای همه اپراتورها کار می‌کند، اما کانفیگ‌هایی که تونل نیستند برای بعضی از اپراتورها کند و برای بعضی به خوبی وصل می‌شوند.\n\nتشخیص تونل فقط از روی نام کانفیگ است."));
         q.setPadding(dp(14), dp(4), dp(14), dp(4));
         tn.addView(q);
         Ui.add(c, tn);
@@ -187,26 +187,51 @@ public class Main extends Activity {
         refresh();
     }
 
-    private Dialog sheet(View content) {
+    private Dialog sheet(LinearLayout content, String title) {
         Dialog d = new Dialog(this);
         d.requestWindowFeature(Window.FEATURE_NO_TITLE);
+        View handle = new View(this);
+        handle.setBackground(Ui.shape(this, 3, 0xff4a5285));
+        LinearLayout.LayoutParams hp = new LinearLayout.LayoutParams(dp(44), dp(5));
+        hp.gravity = Gravity.CENTER_HORIZONTAL;
+        content.addView(handle, 0, hp);
+        TextView head = t(title, 19, -1, true);
+        head.setPadding(0, dp(12), 0, dp(8));
+        content.addView(head, 1);
         ScrollView s = new ScrollView(this);
         s.addView(content);
-        content.setBackground(Ui.shape(this, 24, 0xff101537));
-        content.setPadding(dp(16), dp(16), dp(16), dp(16));
+        GradientDrawable bg = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, new int[]{0xff1b2150, 0xff0c1026});
+        float r = dp(32);
+        bg.setCornerRadii(new float[]{r, r, r, r, 0, 0, 0, 0});
+        bg.setStroke(dp(1), 0x556d7bff);
+        s.setBackground(bg);
+        content.setPadding(dp(20), dp(12), dp(20), dp(24));
         content.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
         d.setContentView(s);
-        d.getWindow().setBackgroundDrawableResource(android.R.color.transparent);
-        d.getWindow().setLayout(-1, -2);
-        d.getWindow().setGravity(Gravity.BOTTOM);
+        Window w = d.getWindow();
+        w.setBackgroundDrawableResource(android.R.color.transparent);
+        w.getDecorView().setPadding(0, 0, 0, 0);
+        w.setLayout(-1, -2);
+        w.setGravity(Gravity.BOTTOM);
+        w.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
+        w.setDimAmount(.7f);
         d.show();
+        s.setTranslationY(dp(500));
+        s.animate().translationY(0).setDuration(420).setInterpolator(new android.view.animation.DecelerateInterpolator(2)).start();
         return d;
+    }
+
+    private void info(String title, String message) {
+        LinearLayout c = Ui.box(this, true);
+        c.addView(t(message, 14, 0xffd5daf5, false));
+        Dialog d = sheet(c, title);
+        Ui.add(c, button("متوجه شدم", v -> d.dismiss(), Ui.BLUE, 0xff7b2ff7));
     }
 
     private void picker() {
         if (links().isEmpty()) { show(1); return; }
         LinearLayout list = Ui.box(this, true);
-        Dialog d = sheet(list);
+        Dialog d = sheet(list, "انتخاب کانفیگ");
         Ui.add(list, button("خودکار (سریع‌ترین)", v -> { d.dismiss(); select(""); }, Ui.BLUE, 0xff7b2ff7));
         for (String l : links()) Ui.add(list, server(l, v -> { d.dismiss(); select(l); }));
     }
@@ -331,14 +356,18 @@ public class Main extends Activity {
         for (String l : links()) {
             View row = server(l, v -> select(l));
             row.setOnLongClickListener(v -> {
-                new AlertDialog.Builder(this).setMessage("این کانفیگ حذف شود؟").setNegativeButton("نه", null).setPositiveButton("حذف", (d, w) -> {
+                LinearLayout ask = Ui.box(this, true);
+                ask.addView(t(Conf.name(l), 14, Ui.DIM, false));
+                Dialog dlg = sheet(ask, "این کانفیگ حذف شود؟");
+                Ui.pair(ask, button("نه", x -> dlg.dismiss()), button("حذف", x -> {
+                    dlg.dismiss();
                     List<String> all = links();
                     all.remove(l);
                     SharedPreferences.Editor e = p.edit().putString("links", String.join("\n", all));
                     if (l.equals(p.getString("sel", ""))) e.putString("sel", "");
                     e.apply();
                     show(1);
-                }).show();
+                }, Ui.RED, 0xff8d1238));
                 return true;
             });
             Ui.add(c, row);
@@ -348,16 +377,29 @@ public class Main extends Activity {
 
     private void addSheet() {
         LinearLayout c = Ui.box(this, true);
+        TextView help = t("لینک اشتراک (https) یا کانفیگ‌ها را اینجا بچسبانید", 12, Ui.DIM, false);
         EditText e = new EditText(this);
-        e.setHint("لینک اشتراک یا کانفیگ"); e.setTextColor(-1); e.setHintTextColor(Ui.DIM); e.setMaxLines(5);
+        e.setHint("vless://   vmess://   https://");
+        e.setTextColor(-1); e.setHintTextColor(0xff6a73a6); e.setTextSize(14);
+        e.setTypeface(Ui.font(this, false));
+        e.setMinLines(4); e.setMaxLines(6); e.setGravity(Gravity.TOP | Gravity.LEFT);
+        e.setTextDirection(View.TEXT_DIRECTION_LTR);
+        e.setBackground(Ui.shape(this, 18, 0xff090d22));
+        e.setPadding(dp(16), dp(14), dp(16), dp(14));
+        c.addView(help);
         Ui.add(c, e);
-        Dialog d = sheet(c);
-        TextView paste = button("چسباندن", v -> {
+        Dialog d = sheet(c, "افزودن اشتراک");
+        Ui.add(c, button("📋  چسباندن از کلیپ‌بورد", v -> {
             ClipData clip = getSystemService(ClipboardManager.class).getPrimaryClip();
             if (clip != null && clip.getItemCount() > 0) e.setText(clip.getItemAt(0).coerceToText(this));
-        });
-        TextView ok = button("افزودن", v -> { d.dismiss(); importText(e.getText().toString().trim(), false); }, Ui.BLUE, 0xff7b2ff7);
-        Ui.pair(c, paste, ok);
+            else toast("کلیپ‌بورد خالی است");
+        }));
+        Ui.add(c, button("افزودن", v -> {
+            String in = e.getText().toString().trim();
+            if (in.isEmpty()) { toast("چیزی وارد نشده"); return; }
+            d.dismiss();
+            importText(in, false);
+        }, Ui.BLUE, 0xff7b2ff7));
     }
 
     private final Runnable redraw = () -> { if (tab == 1) show(1); };
