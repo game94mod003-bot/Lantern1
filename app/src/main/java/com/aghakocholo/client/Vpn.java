@@ -53,7 +53,7 @@ public class Vpn extends VpnService implements CoreCallbackHandler {
         state = BLOCK; msg = "";
     }
 
-    static void initCore(Context c) throws IOException {
+    static synchronized void initCore(Context c) throws IOException {
         for (String f : new String[]{"geoip.dat", "geosite.dat"}) {
             File out = new File(c.getFilesDir(), f);
             long stamp = new File(c.getApplicationInfo().sourceDir).lastModified();

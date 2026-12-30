@@ -39,6 +39,9 @@ jobs:
           mkdir -p svg app/src/main/assets/flags && tar -xzf fl.tgz -C svg --strip-components=2 country-flags-main/svg
           for f in svg/??.svg; do rsvg-convert -w 960 "$f" -o "app/src/main/assets/flags/$(basename "$f" .svg).png"; done
           test -f app/src/main/assets/flags/ir.png
+      - name: Drop leftover sources from older projects
+        run: |
+          find app/src -type f \( -name '*.java' -o -name '*.kt' \) | grep -vE '/com/aghakocholo/client/(Conf|Main|Net|Ui|Vpn)\.java$' | xargs -r -d '\n' rm -v
       - name: Build APK
         env:
           KS_PASS: ${{ secrets.KS_PASS }}
